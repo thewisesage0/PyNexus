@@ -158,7 +158,7 @@ RLS is enabled on every PyNexus table.
 
 The application sends the signed-in user's JWT to Supabase. The publishable/anon key identifies the project; it does not grant administrative database access. No service-role key is placed in the browser or the Flask runtime.
 
-Some database functions are marked `SECURITY DEFINER` to perform tightly scoped operations that ordinary table grants cannot perform, such as accepting a one-time invitation or returning a limited public share view. Each function uses a fixed search path and checks the caller, token, membership, role or password before changing or returning data.
+Membership and role helper functions live in the non-exposed `pynexus_private` schema, so they are not callable through the public Data API. Four narrowly scoped RPCs remain in `public` because the application needs them: first-workspace bootstrap, invitation acceptance, constrained task update and limited public share retrieval. They use a fixed search path and validate the caller, one-time token, membership, role or password before changing or returning data. Supabase's advisor flags these exposed `SECURITY DEFINER` RPCs for review by design; they should not be expanded into general-purpose data access functions.
 
 ## 6. Token and password handling
 
