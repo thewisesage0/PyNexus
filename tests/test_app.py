@@ -5,7 +5,7 @@ from unittest.mock import Mock, patch
 
 import requests
 import app as server
-from app import ApiError, app, hash_token, safe_text
+from app import ApiError, app, hash_token, normalize_matric_number, safe_text
 
 
 def mocked_response(payload, status=200):
@@ -29,16 +29,29 @@ class PyNexusSmokeTests(unittest.TestCase):
             SUPABASE_ANON_KEY="eyJ.test.anon",
         )
 
-    def test_homepage_renders(self):
+    def signup_payload(self, **overrides):
+        payload = {
+            "email": "test@example.com",
+            "password": "password123",
+            "full_name": "Test User",
+            "matric_number": "2023/1/01234",
+        }
+        payload.update(overrides)
+        return payload
+
+    def test_homepage_renders_premium_auth_and_matric_field(self):
         response = self.client.get("/")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"PyNexus", response.data)
         self.assertIn(b"SEN GROUP 06", response.data)
+        self.assertIn(b'name="matric_number"', response.data)
+        self.assertIn(b"Give good work", response.data)
 
     def test_invite_route_renders(self):
         response = self.client.get("/join/sample-token")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"inviteToken", response.data)
+        self.assertIn(b"invite-matric-number", response.data)
 
     def test_share_shell_renders(self):
         response = self.client.get("/s/sample-token")
@@ -92,6 +105,15 @@ class PyNexusSmokeTests(unittest.TestCase):
         with self.assertRaises(ApiError):
             safe_text("x" * 21, "Name", 20)
 
+    def test_matric_number_is_normalized_to_uppercase_without_spaces(self):
+        self.assertEqual(normalize_matric_number("  se  /  2023 / 00123 "), "SE/2023/00123")
+
+    def test_matric_number_rejects_invalid_values(self):
+        for value in ("", "123", "A B", "MAT#2023", "x" * 31):
+            with self.subTest(value=value):
+                with self.assertRaises(ApiError):
+                    normalize_matric_number(value)
+
     def test_authenticated_request_uses_publishable_apikey_and_user_jwt(self):
         with patch.multiple(
             server,
@@ -117,7 +139,7 @@ class PyNexusSmokeTests(unittest.TestCase):
         with self.configured_supabase(), patch("app.requests.request") as upstream:
             response = self.client.post(
                 "/api/auth/signup",
-                json={"email": "not-an-email", "password": "password123", "full_name": "Test User"},
+                json=self.signup_payload(email="not-an-email"),
             )
         self.assertEqual(response.status_code, 400)
         upstream.assert_not_called()
@@ -126,46 +148,68 @@ class PyNexusSmokeTests(unittest.TestCase):
         with self.configured_supabase(), patch("app.requests.request") as upstream:
             response = self.client.post(
                 "/api/auth/signup",
-                json={"email": "test@example.com", "password": "short", "full_name": "Test User"},
+                json=self.signup_payload(password="short"),
             )
         self.assertEqual(response.status_code, 400)
         upstream.assert_not_called()
 
-    def test_signup_sends_publishable_key_in_apikey_header(self):
-        result = {"user": {"id": "user-test", "email": "test@example.com"}}
-        with self.configured_supabase(), patch(
-            "app.requests.request", return_value=mocked_response(result)
-        ) as upstream:
+    def test_signup_requires_matric_number_before_upstream_call(self):
+        payload = self.signup_payload()
+        payload.pop("matric_number")
+        with self.configured_supabase(), patch("app.requests.request") as upstream:
+            response = self.client.post("/api/auth/signup", json=payload)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Matric number", response.get_json()["error"])
+        upstream.assert_not_called()
+
+    def test_signup_rejects_invalid_matric_before_upstream_call(self):
+        with self.configured_supabase(), patch("app.requests.request") as upstream:
             response = self.client.post(
                 "/api/auth/signup",
-                json={"email": "TEST@example.com", "password": "password123", "full_name": "Test User"},
+                json=self.signup_payload(matric_number="MAT#2023"),
+            )
+        self.assertEqual(response.status_code, 400)
+        upstream.assert_not_called()
+
+    def test_signup_sends_key_profile_and_production_redirect(self):
+        result = {
+            "access_token": "signup-access-token",
+            "refresh_token": "signup-refresh-token",
+            "expires_in": 3600,
+            "user": {"id": "user-test", "email": "test@example.com"},
+        }
+        with self.configured_supabase(), patch.object(
+            server, "APP_BASE_URL", "https://pynexus-iota.vercel.app"
+        ), patch("app.requests.request", return_value=mocked_response(result)) as upstream:
+            response = self.client.post(
+                "/api/auth/signup",
+                json=self.signup_payload(email="TEST@example.com", matric_number=" se / 2023 / 00123 "),
             )
         self.assertEqual(response.status_code, 201)
-        self.assertTrue(response.get_json()["confirmation_required"])
+        self.assertTrue(response.get_json()["signed_in"])
         args, kwargs = upstream.call_args
         self.assertEqual(args[0], "POST")
-        self.assertEqual(args[1], "https://pynexus-test.supabase.co/auth/v1/signup")
+        self.assertEqual(
+            args[1],
+            "https://pynexus-test.supabase.co/auth/v1/signup?redirect_to=https%3A%2F%2Fpynexus-iota.vercel.app",
+        )
         self.assertEqual(kwargs["headers"]["apikey"], "sb_publishable_test_key")
         self.assertNotIn("Authorization", kwargs["headers"])
         self.assertEqual(kwargs["json"]["email"], "test@example.com")
         self.assertEqual(kwargs["json"]["data"]["full_name"], "Test User")
+        self.assertEqual(kwargs["json"]["data"]["matric_number"], "SE/2023/00123")
 
-    def test_signup_returns_confirmation_instructions_without_session(self):
+    def test_signup_fails_closed_when_supabase_still_requires_confirmation(self):
         result = {"user": {"id": "user-test", "email": "test@example.com"}}
         with self.configured_supabase(), patch(
             "app.requests.request", return_value=mocked_response(result)
         ):
-            response = self.client.post(
-                "/api/auth/signup",
-                json={"email": "test@example.com", "password": "password123", "full_name": "Test User"},
-            )
-        body = response.get_json()
-        self.assertEqual(response.status_code, 201)
-        self.assertFalse(body["signed_in"])
-        self.assertTrue(body["confirmation_required"])
-        self.assertIn("verification link", body["message"])
+            response = self.client.post("/api/auth/signup", json=self.signup_payload())
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("still asking for email confirmation", response.get_json()["error"])
+        self.assertEqual(response.headers.getlist("Set-Cookie"), [])
 
-    def test_signup_sets_http_only_session_cookies_when_session_is_returned(self):
+    def test_signup_sets_http_only_session_cookies(self):
         result = {
             "session": {
                 "access_token": "test-access-token",
@@ -177,10 +221,7 @@ class PyNexusSmokeTests(unittest.TestCase):
         with self.configured_supabase(), patch(
             "app.requests.request", return_value=mocked_response(result)
         ):
-            response = self.client.post(
-                "/api/auth/signup",
-                json={"email": "test@example.com", "password": "password123", "full_name": "Test User"},
-            )
+            response = self.client.post("/api/auth/signup", json=self.signup_payload())
         cookies = response.headers.getlist("Set-Cookie")
         self.assertEqual(response.status_code, 201)
         self.assertTrue(response.get_json()["signed_in"])
@@ -203,10 +244,10 @@ class PyNexusSmokeTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(upstream.call_args.kwargs["headers"]["apikey"], "sb_publishable_test_key")
-        self.assertTrue(any("pynexus_access=login-access-token" in c for c in response.headers.getlist("Set-Cookie")))
-        self.assertTrue(any("pynexus_refresh=login-refresh-token" in c for c in response.headers.getlist("Set-Cookie")))
+        self.assertTrue(any("pynexus_access=login-access-token" in c and "HttpOnly" in c for c in response.headers.getlist("Set-Cookie")))
+        self.assertTrue(any("pynexus_refresh=login-refresh-token" in c and "HttpOnly" in c for c in response.headers.getlist("Set-Cookie")))
 
-    def test_login_returns_upstream_auth_error(self):
+    def test_login_returns_safe_auth_error(self):
         with self.configured_supabase(), patch(
             "app.requests.request",
             return_value=mocked_response({"msg": "Invalid login credentials"}, status=400),
@@ -215,17 +256,62 @@ class PyNexusSmokeTests(unittest.TestCase):
                 "/api/auth/login",
                 json={"email": "test@example.com", "password": "wrong-password"},
             )
-        self.assertEqual(response.status_code, 400)
-        self.assertIn("Invalid login credentials", response.get_json()["error"])
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.get_json()["error"], "The email or password is incorrect.")
+
+    def test_invalid_project_key_error_is_explained_without_leaking_credentials(self):
+        with self.configured_supabase(), patch(
+            "app.requests.request",
+            return_value=mocked_response({"code": "invalid_api_key", "message": "Invalid API key"}, status=401),
+        ):
+            response = self.client.post(
+                "/api/auth/login",
+                json={"email": "test@example.com", "password": "password123"},
+            )
+        self.assertEqual(response.status_code, 503)
+        self.assertIn("same project", response.get_json()["error"])
+
+    def test_expired_access_token_refreshes_and_rotates_cookies(self):
+        user_error = mocked_response({"message": "Invalid JWT"}, status=401)
+        refreshed = mocked_response({
+            "access_token": "rotated-access",
+            "refresh_token": "rotated-refresh",
+            "expires_in": 3600,
+            "user": {"id": "user-test", "email": "test@example.com", "user_metadata": {}},
+        })
+        members = mocked_response([])
+        with self.configured_supabase(), patch(
+            "app.requests.request", side_effect=[user_error, refreshed, members]
+        ) as upstream:
+            self.client.set_cookie("pynexus_access", "expired-access")
+            self.client.set_cookie("pynexus_refresh", "valid-refresh")
+            response = self.client.get("/api/me")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()["authenticated"])
+        self.assertTrue(response.get_json()["needs_workspace"])
+        cookies = response.headers.getlist("Set-Cookie")
+        self.assertTrue(any("pynexus_access=rotated-access" in cookie for cookie in cookies))
+        self.assertTrue(any("pynexus_refresh=rotated-refresh" in cookie for cookie in cookies))
+        self.assertEqual(upstream.call_count, 3)
+
+    def test_invalid_refresh_token_clears_stale_cookies(self):
+        user_error = mocked_response({"message": "Invalid JWT"}, status=401)
+        refresh_error = mocked_response({"message": "Invalid Refresh Token"}, status=400)
+        with self.configured_supabase(), patch(
+            "app.requests.request", side_effect=[user_error, refresh_error]
+        ):
+            self.client.set_cookie("pynexus_access", "expired-access")
+            self.client.set_cookie("pynexus_refresh", "expired-refresh")
+            response = self.client.get("/api/me")
+        self.assertEqual(response.status_code, 401)
+        self.assertTrue(any("pynexus_access=;" in cookie and "Max-Age=0" in cookie for cookie in response.headers.getlist("Set-Cookie")))
+        self.assertTrue(any("pynexus_refresh=;" in cookie and "Max-Age=0" in cookie for cookie in response.headers.getlist("Set-Cookie")))
 
     def test_network_failure_returns_service_unavailable(self):
         with self.configured_supabase(), patch(
             "app.requests.request", side_effect=requests.ConnectionError("offline")
         ):
-            response = self.client.post(
-                "/api/auth/signup",
-                json={"email": "test@example.com", "password": "password123", "full_name": "Test User"},
-            )
+            response = self.client.post("/api/auth/signup", json=self.signup_payload())
         self.assertEqual(response.status_code, 503)
         self.assertIn("Could not reach", response.get_json()["error"])
 
