@@ -1,72 +1,109 @@
-# PyNexus Test Plan
+# PyNexus Software Test Plan and Execution Record
 
 **Project:** PyNexus — SEN GROUP 06  
-**Testing approach:** functional, integration, access-control and responsive UI testing.
+**Testing approach:** automated Flask unit/route tests, API-contract tests, database configuration checks, access-control review and manual acceptance testing.
 
 ## 1. Test objectives
 
-Verify that account access, workspace onboarding, task management, invitations, project sharing and role restrictions work correctly. Confirm that server-side authorization is enforced by Supabase rather than relying only on hidden buttons in the user interface.
+Verify account access, workspace onboarding, task management, invitations, project sharing and role restrictions. Confirm that server-side authorization is enforced by Supabase rather than relying only on hidden buttons in the user interface.
 
-## 2. Test cases
+## 2. Automated test coverage
+
+The Python test suite uses Flask's test client and mocked upstream HTTP responses. It does not create real Supabase users or send real confirmation emails.
+
+| Area | Coverage |
+|---|---|
+| Presentation routes | Homepage, invitation route and share-page shell render successfully. |
+| Health/configuration | Health endpoint is public, reports whether required settings exist, and does not reveal key values. |
+| Security headers | no-sniff, frame denial and no-store API headers are present. |
+| Input validation | Invalid email, short passwords, empty required text and oversized values are rejected. |
+| Supabase request contract | Publishable key is sent in apikey; a signed-in user's JWT is used separately as the bearer token; anonymous read-only sharing uses the legacy anon token. |
+| Signup | Correct Auth endpoint, normalized email, name metadata and confirmation-required response are verified. |
+| Sessions | Access and refresh cookies are set as HTTP-only when Supabase returns a session. |
+| Login | Key/header contract, session cookie handling and upstream authentication errors are verified. |
+| Failure handling | Upstream network errors return HTTP 503 with a safe message; unknown API routes return JSON 404. |
+| Cryptography | Invite/share token SHA-256 hashing and share-password HMAC-SHA-256 hashing are verified. |
+
+## 3. Test cases
 
 | ID | Test | Expected result |
 |---|---|---|
-| T-01 | Open the homepage without a session. | Login/create-account screen is displayed. |
-| T-02 | Create an account with valid name, email and password. | Supabase Auth creates the account; verification instructions or an authenticated session are returned. |
-| T-03 | Submit an invalid email or password shorter than 8 characters. | Form is rejected with a clear validation message. |
-| T-04 | Sign in with a valid account. | The server issues HTTP-only session cookies and returns the authenticated user. |
-| T-05 | Sign in with an incorrect password. | Access is denied and an error message is shown. |
-| T-06 | Sign out. | Supabase session is ended and the session cookies are cleared. |
-| T-07 | First authenticated user submits the valid bootstrap code. | Workspace, first admin membership and starter project are created. |
-| T-08 | Reuse the bootstrap code after successful setup. | Database rejects the request. |
-| T-09 | Another user attempts workspace bootstrap after a workspace exists. | Database rejects the request. |
-| T-10 | Admin creates a project. | Project appears in the project list and activity feed. |
-| T-11 | Admin creates a task and assigns it to a workspace member. | Task is saved with its title, priority, due date and assignee. |
-| T-12 | Admin assigns a task to a user outside the workspace. | Request is rejected. |
-| T-13 | Admin edits or deletes a task. | Task changes are persisted and the board refreshes. |
-| T-14 | Assigned member changes task status or description. | Update succeeds and is reflected on the board. |
-| T-15 | Unassigned member attempts to update the task. | Database rejects the update. |
-| T-16 | Member attempts to change assignee, priority or title through the task RPC. | Database rejects the update. |
-| T-17 | Drag a task between Kanban columns. | The new status is persisted and the card appears in the destination column. |
-| T-18 | Search for a task title and apply assignee/priority filters. | Only matching tasks are displayed. |
-| T-19 | Admin generates an invite link. | A one-time URL is returned and the invite expires after seven days. |
-| T-20 | Invited user accepts a valid invite. | User becomes a workspace member with the member role. |
-| T-21 | Use an expired, revoked or already accepted invite. | The request is rejected. |
-| T-22 | Admin promotes a member to admin. | The new role is stored and admin controls become available. |
-| T-23 | Create an unprotected project share link. | Link opens a limited read-only project board. |
-| T-24 | Create a password-protected share link. | Link prompts for a password; a correct password unlocks the project. |
-| T-25 | Enter an incorrect share password five times. | Further attempts are temporarily locked for 15 minutes. |
-| T-26 | Revoke or expire a share link. | The public link returns an unavailable/expired response. |
-| T-27 | Try to access private workspace data with an anonymous token. | RLS denies the request. |
-| T-28 | Open the application on a narrow mobile viewport. | Navigation, forms, board and controls remain usable without horizontal page overflow. |
+| T-01 | Open homepage without a session. | Login/create-account screen is displayed. |
+| T-02 | Open an invitation route. | Invitation page shell renders. |
+| T-03 | Open a share route. | Share page shell renders without exposing data. |
+| T-04 | Call the health endpoint. | JSON health response is returned and no credentials are exposed. |
+| T-05 | Remove required Supabase configuration. | Health reports database_configured=false. |
+| T-06 | Check security headers. | Required security and no-store headers are present. |
+| T-07 | Submit empty or oversized text. | Input validation rejects the value. |
+| T-08 | Submit invalid email or short password. | Signup is rejected before any upstream request. |
+| T-09 | Submit valid signup data. | Auth request uses the configured project URL and publishable key in apikey. |
+| T-10 | Supabase returns no session because confirmation is required. | API returns verification instructions and does not set a false session. |
+| T-11 | Supabase returns an authenticated session. | HTTP-only access and refresh cookies are set. |
+| T-12 | Sign in with valid upstream session data. | Publishable key and user session are handled in separate headers/cookies. |
+| T-13 | Supabase rejects login credentials. | The upstream authentication error is returned as a client error. |
+| T-14 | Supabase cannot be reached. | API returns HTTP 503 with a safe error message. |
+| T-15 | Submit an unknown API route. | JSON 404 response is returned. |
+| T-16 | Hash an invite/share token. | A SHA-256 digest is produced, not the raw token. |
+| T-17 | Hash an optional share password. | HMAC-SHA-256 digest is produced using the configured pepper. |
+| T-18 | Omit share-password pepper. | Password-protected sharing fails closed with HTTP 503. |
 
-## 3. Security test checklist
+## 4. Live database verification
 
-- [ ] No Supabase service-role/secret key exists in GitHub files or browser source.
-- [ ] Session access and refresh tokens are stored in HTTP-only cookies.
-- [ ] Private APIs require a valid authenticated user.
-- [ ] Every member/project/task query is scoped to the current workspace.
-- [ ] Database RLS is enabled for every PyNexus table.
-- [ ] Member update permissions are limited to assigned tasks and permitted fields.
-- [ ] Invite and share tokens are stored only as hashes.
-- [ ] Share passwords are never stored in plaintext.
-- [ ] Shared pages do not expose member email addresses or workspace activity.
-- [ ] Repeated failed share-password attempts trigger a temporary lock.
-- [ ] Expired and revoked links are unusable.
+The separate Supabase project was created for PyNexus (project reference xnhkdlxotnpzjdrffcfb, eu-west-1). The initial SQL migration applied successfully.
 
-## 4. Test execution record
+| Check | Result |
+|---|---|
+| Nine PyNexus application tables exist. | PASS |
+| RLS enabled on all nine public PyNexus tables. | PASS |
+| Private configuration row exists. | PASS |
+| One-time bootstrap hash provisioned without storing plaintext in Git. | PASS |
+| Ascend API sandbox schema left untouched. | PASS |
+| Supabase security/performance/health checks returned findings. | REVIEW |
 
-Record each test during the group's acceptance test.
+The security advisor reports four SECURITY DEFINER RPC functions in the public API schema. These are deliberate, narrowly scoped functions used for bootstrap, invite acceptance, constrained task updates and public read-only sharing. Their presence is documented in database-design.md; the findings are not treated as a clean zero-warning security audit.
 
-| Test ID | Result (Pass/Fail/Blocked) | Evidence / comments |
+## 5. Execution record
+
+### Automated and configuration checks
+
+| Check | Result | Evidence |
 |---|---|---|
-| T-01 to T-06 | Pending | Run with at least one test account. |
-| T-07 to T-10 | Pending | Verify first-admin setup and project creation. |
-| T-11 to T-18 | Pending | Run with one admin and two member accounts. |
-| T-19 to T-22 | Pending | Verify invitation lifecycle and role controls. |
-| T-23 to T-26 | Pending | Test password, expiry, failed attempts and revocation. |
-| T-27 to T-28 | Pending | Test direct API permissions and mobile layout. |
+| Supabase schema migration | PASS | Migration API returned success. |
+| Table/RLS inspection | PASS | Nine tables listed; every table reported rls_enabled=true. |
+| Bootstrap configuration | PASS | Live system-config row reports setup_ready=true. |
+| Vercel environment settings | PASS | URL, publishable key and anon key replaced with credentials from the dedicated PyNexus project across production, preview and development. |
+| Python unit/route suite | Pending | Run by the GitHub Actions workflow after this test-suite update. |
+| Python compile check | Pending | Run by GitHub Actions. |
+| Browser JavaScript syntax check | Pending | Run by GitHub Actions. |
 
-## 5. Acceptance criteria
+### Manual/integration acceptance still required
 
-The first release is accepted when all critical tests for registration/login, workspace onboarding, task management, invitation acceptance, role enforcement, and share-link access pass. Any blocked test must be recorded with the reason; do not mark a feature as verified merely because its screen is visible.
+These tests need real accounts or a human browser session and must not be marked as passed based only on mocked tests.
+
+| Test | Status | Next evidence required |
+|---|---|---|
+| Create account and receive email confirmation | Pending | Use a real mailbox on the deployed application. |
+| Sign in after email verification | Pending | Successful session on the deployed application. |
+| First-admin workspace bootstrap | Pending | Workspace and admin membership rows created by the first user. |
+| Invitation acceptance | Pending | A second real account joins through a single-use invite. |
+| Admin/member permission boundaries | Pending | Use two or more authenticated accounts and direct API requests. |
+| Task lifecycle and board persistence | Pending | Create, assign, update, move and delete tasks. |
+| Share password, lockout, expiry and revocation | Pending | Validate real public share requests. |
+| Responsive visual acceptance | Pending | Manual review at desktop and narrow mobile widths. |
+
+## 6. Security test checklist
+
+- [x] No service-role/secret key is used by the application configuration.
+- [x] Session access and refresh tokens are stored in HTTP-only cookies.
+- [x] Supabase publishable key and user JWT are sent through separate headers.
+- [x] RLS is enabled for every PyNexus public table.
+- [x] Bootstrap and lockout tables have no grants for public/authenticated API roles.
+- [x] Invite and share tokens are stored only as hashes.
+- [x] Share passwords are HMAC-hashed with a server-side pepper.
+- [ ] Verify signup confirmation and session rotation in the deployed app.
+- [ ] Run two-user RLS/role tests with distinct real JWTs.
+- [ ] Review the new project's Supabase Auth email and leaked-password settings before inviting the wider class.
+
+## 7. Acceptance criteria
+
+The release is accepted when all critical tests for registration/login, workspace onboarding, task management, invitation acceptance, role enforcement and share-link access pass. Any blocked or pending test must be recorded with the reason; do not mark a feature as verified merely because its screen is visible.
