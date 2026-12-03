@@ -39,7 +39,7 @@
   const dateOnly = (value) => value ? String(value).slice(0, 10) : "";
   const isOverdue = (value, status) => Boolean(value && status !== "done" && dateOnly(value) < new Date().toISOString().slice(0, 10));
   const project = () => state.projects.find((item) => item.id === state.activeProjectId) || state.projects[0] || null;
-  const isAdmin = () => state.member?.role === "admin";
+  const isAdmin = () => project()?.role === "admin";
   const canEditTask = (task) => isAdmin() || task.assignee_id === state.user?.id;
   const activeTasks = () => state.tasks.filter((task) => !project() || task.project_id === project().id);
 
@@ -74,7 +74,7 @@
 
   function showScreen(name) {
     $("#auth-screen").hidden = name !== "auth";
-    $("#onboarding-screen").hidden = name !== "onboarding";
+    if ($("#onboarding-screen")) $("#onboarding-screen").hidden = name !== "onboarding";
     $("#app-shell").hidden = name !== "app";
     $("#share-screen").hidden = name !== "share";
   }
@@ -125,74 +125,56 @@
     $("#auth-switch-copy").textContent = signup ? "Already have an account?" : "New to PyNexus?";
     $("#auth-switch").textContent = signup ? "Sign in" : "Create an account";
     $("#auth-heading").innerHTML = signup
-      ? '<span class="eyebrow">YOUR TEAM STARTS HERE</span><h2>Claim your place.</h2><p class="muted">Create your PyNexus identity and get straight into your team&#39;s workspace.</p>'
+      ? '<span class="eyebrow">YOUR WORK STARTS HERE</span><h2>Create your account.</h2><p class="muted">Sign up once, create a project, and bring your team in with an invite link.</p>'
       : '<span class="eyebrow">GOOD TO SEE YOU AGAIN</span><h2>Welcome back.</h2><p class="muted">Sign in and get straight back to the work.</p>';
     setMessage("#auth-message", "");
   }
 
   async function handleAuthenticated() {
-    const pendingInvite = localStorage.getItem("pynexus_pending_invite");
-    try {
-      let me = await api("/api/me");
-      const profileName = me.user?.full_name || localStorage.getItem("pynexus_full_name") || "";
-      const profileMatric = me.user?.matric_number || localStorage.getItem("pynexus_matric_number") || "";
+    const me = await api("/api/me");
+    state.user = me.user;
+    state.member = me.member || null;
+    state.workspace = null;
 
-      if (me.needs_workspace) {
-        state.user = me.user;
-        $("#bootstrap-name").value = profileName;
-        $("#bootstrap-matric").value = profileMatric;
-        $("#invite-full-name").value = profileName;
-        $("#invite-matric-number").value = profileMatric;
-        const hasInvite = Boolean(localStorage.getItem("pynexus_pending_invite"));
-        $("#bootstrap-form").hidden = hasInvite;
-        $("#invite-accept-form").hidden = !hasInvite;
-        $("#onboarding-title").textContent = hasInvite ? "Join your team." : "Set up your team.";
-        $("#onboarding-copy").textContent = hasInvite
-          ? "Your invitation is ready. Confirm your name and matric number to join SEN GROUP 06."
-          : "You’re the first person here, so you’ll become the workspace administrator. Your matric number helps the team identify members.";
-        showScreen("onboarding");
-        return;
+    // Invite links are project-scoped. Accept after login so both new and
+    // existing accounts can join from the same URL.
+    const pendingInvite = localStorage.getItem("pynexus_pending_invite");
+    if (pendingInvite) {
+      try {
+        await api("/api/invites/accept", {
+          method: "POST",
+          body: { invite_token: pendingInvite },
+        });
+        localStorage.removeItem("pynexus_pending_invite");
+        toast("You joined the project.");
+      } catch (error) {
+        // Keep a link that failed for a recoverable reason so it can be retried.
+        toast("Invitation: " + error.message, "error");
       }
-      state.user = me.user;
-      state.member = me.member;
-      state.workspace = me.workspace;
-      await loadWorkspace();
-    } catch (error) {
-      showScreen("auth");
-      setMessage("#auth-message", error.message);
     }
+    await loadWorkspace();
   }
 
 
   async function loadWorkspace() {
     showScreen("app");
-    const [projectsData, membersData, activityData] = await Promise.all([
-      api("/api/projects"),
-      api("/api/members"),
-      api("/api/activity"),
-    ]);
+    const projectsData = await api("/api/projects");
     state.projects = projectsData.projects || [];
-    state.members = membersData.members || [];
-    state.activity = activityData.activity || [];
     if (!state.activeProjectId || !state.projects.some((item) => item.id === state.activeProjectId)) {
       state.activeProjectId = state.projects.find((item) => !item.is_archived)?.id || state.projects[0]?.id || null;
     }
-    await loadTasks();
-    if (isAdmin()) {
-      const [invitesData, shareData] = await Promise.all([
-        api("/api/invites"),
-        api("/api/share-links"),
-      ]);
-      state.invites = invitesData.invites || [];
-      state.shareLinks = shareData.share_links || [];
-    } else {
-      state.invites = [];
-      state.shareLinks = [];
-    }
+
+    const results = await Promise.all([
+      loadTasks(),
+      api("/api/activity"),
+      loadCurrentProjectContext(),
+    ]);
+    state.activity = results[1].activity || [];
     updateIdentity();
     renderAll();
     navigate(state.view);
   }
+
 
   async function loadTasks() {
     const visibleProjects = state.projects.filter((item) => !item.is_archived);
@@ -206,10 +188,32 @@
     state.tasks = results.flatMap((item) => item.tasks || []);
   }
 
+
+  async function loadCurrentProjectContext() {
+    const selected = project();
+    if (!selected) {
+      state.members = [];
+      state.invites = [];
+      state.shareLinks = [];
+      state.member = { ...(state.member || {}), role: "member" };
+      return;
+    }
+    state.member = { ...(state.member || {}), role: selected.role || "member" };
+    const projectId = encodeURIComponent(selected.id);
+    const [membersData, invitesData, shareData] = await Promise.all([
+      api("/api/members?project_id=" + projectId),
+      isAdmin() ? api("/api/invites?project_id=" + projectId) : Promise.resolve({ invites: [] }),
+      api("/api/share-links"),
+    ]);
+    state.members = membersData.members || [];
+    state.invites = invitesData.invites || [];
+    state.shareLinks = shareData.share_links || [];
+  }
+
   function updateIdentity() {
-    const name = state.member?.full_name || state.user?.email || "Your account";
+    const name = state.user?.full_name || state.member?.full_name || state.user?.email || "Your account";
     $("#profile-name").textContent = name;
-    $("#profile-role").textContent = state.member?.role || "Member";
+    $("#profile-role").textContent = isAdmin() ? "Project admin" : "Project member";
     $("#profile-avatar").textContent = initials(name);
     $("#welcome-heading").textContent = "Good to have you back, " + (name.split(" ")[0] || "there") + ".";
     $("#today-date").textContent = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date());
@@ -257,7 +261,7 @@
         '<span class="project-swatch swatch-' + swatch + '">' + escapeHtml(initials(item.name)) + '</span>' +
         '<span class="project-row-main"><strong class="project-row-title">' + escapeHtml(item.name) + '</strong><small class="project-row-desc">' + escapeHtml(item.description || "No description yet") + '</small></span>' +
         '<span class="project-row-count">' + count + ' tasks</span><span class="project-row-arrow">›</span></div>';
-    }).join("") : emptyState("No projects yet", isAdmin() ? "Create a project to organise the team's work." : "Your admin has not created a project yet.");
+    }).join("") : emptyState("No projects yet", "Create a project to start organising your work, then invite your teammates.");
 
     const memberById = new Map(state.members.map((m) => [m.user_id, m.full_name]));
     $("#activity-list").innerHTML = state.activity.length ? state.activity.slice(0, 8).map((item) => {
@@ -302,7 +306,7 @@
   function renderBoard() {
     const selectedProject = project();
     if (!selectedProject) {
-      $("#kanban-board").innerHTML = emptyState("No project selected", isAdmin() ? "Create a project to start using your board." : "Ask your admin to create a project.");
+      $("#kanban-board").innerHTML = emptyState("No project selected", "Create your first project from the overview to start using a board.");
       $("#board-count").textContent = "0 tasks";
       $("#board-project-description").textContent = "";
       return;
@@ -387,15 +391,15 @@
     }).join("") : emptyState("No team members", "Invite a teammate to start collaborating.");
     $$("[data-member-role]").forEach((select) => select.addEventListener("change", async () => {
       try {
-        await api("/api/members/" + select.dataset.memberRole, { method: "PATCH", body: { role: select.value } });
+        await api("/api/members/" + select.dataset.memberRole, { method: "PATCH", body: { role: select.value, project_id: state.activeProjectId } });
         toast("Member role updated.");
         await loadWorkspace();
       } catch (error) { toast(error.message, "error"); }
     }));
     $$("[data-remove-member]").forEach((button) => button.addEventListener("click", async () => {
-      if (!window.confirm("Remove this member from the workspace?")) return;
+      if (!window.confirm("Remove this person from this project?")) return;
       try {
-        await api("/api/members/" + button.dataset.removeMember, { method: "DELETE" });
+        await api("/api/members/" + button.dataset.removeMember + "?project_id=" + encodeURIComponent(state.activeProjectId), { method: "DELETE" });
         toast("Member removed.");
         await loadWorkspace();
       } catch (error) { toast(error.message, "error"); }
@@ -405,10 +409,13 @@
   function renderInvites() {
     if (!isAdmin()) return;
     $("#invites-list").innerHTML = state.invites.length ? state.invites.map((invite) => {
-      const status = invite.accepted_at ? "Accepted" : invite.revoked_at ? "Revoked" : new Date(invite.expires_at) < new Date() ? "Expired" : "Pending";
-      return '<div class="invite-row"><span class="member-avatar">✉</span><div class="invite-main"><strong>' + escapeHtml(invite.email || "Open invitation") + '</strong><small>' + status + ' · Expires ' + escapeHtml(formatDate(invite.expires_at)) + '</small></div>' +
-        (status === "Pending" ? '<button class="danger-button" data-revoke-invite="' + escapeHtml(invite.id) + '">Revoke</button>' : '<span class="link-state">' + status + '</span>') + '</div>';
-    }).join("") : emptyState("No invitations yet", "Generate a one-time invite link for your teammates.");
+      const status = invite.revoked_at ? "Revoked" : "Active";
+      return '<div class="invite-row"><span class="member-avatar">✉</span><div class="invite-main"><strong>' +
+        escapeHtml(invite.email || "Project invitation") +
+        '</strong><small>' + status + ' · Reusable link · No expiry</small></div>' +
+        (status === "Active" ? '<button class="danger-button" data-revoke-invite="' + escapeHtml(invite.id) + '">Revoke</button>' :
+          '<span class="link-state">' + status + '</span>') + '</div>';
+    }).join("") : emptyState("No invitations yet", "Create a project invite link and share it with your teammates.");
     $$("[data-revoke-invite]").forEach((button) => button.addEventListener("click", async () => {
       try {
         await api("/api/invites/" + button.dataset.revokeInvite, { method: "DELETE" });
@@ -553,44 +560,8 @@
       } catch (error) { setMessage("#auth-message", error.message); }
       finally { setBusy(form, false); }
     });
-    $("#bootstrap-form").addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const form = event.currentTarget;
-      const values = Object.fromEntries(new FormData(form));
-      values.matric_number = String(values.matric_number || "").trim().toUpperCase();
-      localStorage.setItem("pynexus_full_name", values.full_name);
-      localStorage.setItem("pynexus_matric_number", values.matric_number);
-      setBusy(form, true, "Creating workspace…");
-      try {
-        await api("/api/bootstrap", { method: "POST", body: values });
-        toast("Your workspace is ready.");
-        await handleAuthenticated();
-      } catch (error) { setMessage("#bootstrap-message", error.message); }
-      finally { setBusy(form, false); }
-    });
-    $("#invite-accept-form").addEventListener("submit", async (event) => {
-      event.preventDefault();
-      const form = event.currentTarget;
-      const fullName = form.elements.full_name.value.trim();
-      const matricNumber = form.elements.matric_number.value.trim().toUpperCase();
-      setBusy(form, true, "Joining workspace…");
-      try {
-        await api("/api/invites/accept", {
-          method: "POST",
-          body: {
-            invite_token: localStorage.getItem("pynexus_pending_invite"),
-            full_name: fullName,
-            matric_number: matricNumber
-          }
-        });
-        localStorage.removeItem("pynexus_pending_invite");
-        localStorage.setItem("pynexus_full_name", fullName);
-        localStorage.setItem("pynexus_matric_number", matricNumber);
-        toast("You joined SEN GROUP 06.");
-        await handleAuthenticated();
-      } catch (error) { setMessage("#invite-accept-message", error.message); }
-      finally { setBusy(form, false); }
-    });
+
+
     $("#task-form").addEventListener("submit", saveTask);
     $("#project-form").addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -611,10 +582,10 @@
       const form = event.currentTarget;
       setBusy(form, true, "Generating…");
       try {
-        const values = Object.fromEntries(new FormData(form));
+        const values = { ...Object.fromEntries(new FormData(form)), project_id: state.activeProjectId };
         const result = await api("/api/invites", { method: "POST", body: values });
         $("#invite-result").hidden = false;
-        $("#invite-result").innerHTML = '<strong>Invitation ready · expires in 7 days</strong><a href="' + escapeHtml(result.invite_url) + '">' + escapeHtml(result.invite_url) + '</a><br><button class="link-copy-button" type="button" id="copy-invite">Copy invitation link</button>';
+        $("#invite-result").innerHTML = '<strong>Reusable invitation · no expiry</strong><a href="' + escapeHtml(result.invite_url) + '">' + escapeHtml(result.invite_url) + '</a><br><button class="link-copy-button" type="button" id="copy-invite">Copy invitation link</button>';
         $("#copy-invite").addEventListener("click", () => copyText(result.invite_url, "Invitation link copied"));
         toast("Invite link generated.");
         await loadWorkspace();
@@ -664,8 +635,7 @@
     $("#new-share-button").addEventListener("click", openShareDialog);
     $("#project-select").addEventListener("change", async (event) => {
       state.activeProjectId = event.target.value;
-      await loadTasks();
-      renderAll();
+      await loadWorkspace();
     });
     $("#assignee-filter").addEventListener("change", (event) => { state.assignee = event.target.value; renderBoard(); });
     $("#priority-filter").addEventListener("change", (event) => { state.priority = event.target.value; renderBoard(); });
@@ -684,7 +654,7 @@
         state.activeProjectId = projectRow.dataset.project;
         navigate("board");
         $("#project-select").value = state.activeProjectId;
-        loadTasks().then(renderAll);
+        loadWorkspace();
       }
     });
     $("#overview-projects").addEventListener("click", (event) => {
@@ -693,7 +663,7 @@
       state.activeProjectId = row.dataset.project;
       navigate("board");
       $("#project-select").value = state.activeProjectId;
-      loadTasks().then(renderAll);
+      loadWorkspace();
     });
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape") $(".sidebar")?.classList.remove("mobile-open");
