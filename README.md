@@ -64,6 +64,7 @@ Open http://127.0.0.1:5000.
 - [Project collaboration migration](migrations/003_project_level_collaboration.sql)
 - [Legacy invite migration](migrations/004_scope_existing_invites.sql)
 - [Existing account profile backfill](migrations/005_backfill_preexisting_accounts.sql)
+- [Project activity isolation](migrations/006_restrict_activity_to_project_members.sql)
 - [Automated tests](tests/test_app.py)
 - [GitHub Actions checks](.github/workflows/ci.yml)
 - [Software architecture and development model](docs/architecture.md)
