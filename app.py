@@ -215,6 +215,28 @@ def require_admin(user: dict, token: str, member: dict):
         raise ApiError("Only a workspace admin can do that.", 403)
 
 
+def require_project_access(user: dict, token: str, project_id: str, *, admin=False):
+    """Return a project and its current user's project membership."""
+    project_rows = sb_request(
+        "GET", "pynexus_projects", token,
+        params={"select": "id,workspace_id,name,description,accent,is_archived,created_by,created_at,updated_at",
+                "id": f"eq.{project_id}", "limit": "1"},
+    )
+    if not project_rows:
+        raise ApiError("Project not found or you do not have access to it.", 404)
+    memberships = sb_request(
+        "GET", "pynexus_project_members", token,
+        params={"select": "project_id,user_id,role",
+                "project_id": f"eq.{project_id}", "user_id": f"eq.{user['id']}", "limit": "1"},
+    )
+    if not memberships:
+        raise ApiError("You are not a member of this project.", 403)
+    membership = memberships[0]
+    if admin and membership.get("role") != "admin":
+        raise ApiError("Only a project admin can do that.", 403)
+    return project_rows[0], membership
+
+
 def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
@@ -365,84 +387,56 @@ def logout():
 
 @app.get("/api/me")
 def me():
-    user, token = require_identity()
-    member = current_membership(user, token)
-    if not member:
-        return api_response({
-            "authenticated": True,
-            "needs_workspace": True,
-            "user": {
-                "id": user.get("id"),
-                "email": user.get("email"),
-                "full_name": (user.get("user_metadata") or {}).get("full_name", ""),
-                "matric_number": (user.get("user_metadata") or {}).get("matric_number", ""),
-            },
-        })
-    workspace_rows = sb_request(
-        "GET", "pynexus_workspaces", token,
-        params={"select": "id,name,slug,created_at", "id": f"eq.{member['workspace_id']}", "limit": "1"},
-    )
+    user, token, member = require_context()
     return api_response({
         "authenticated": True,
         "needs_workspace": False,
-        "user": {"id": user.get("id"), "email": user.get("email")},
+        "user": {
+            "id": user.get("id"),
+            "email": user.get("email"),
+            "full_name": member.get("full_name", ""),
+            "matric_number": member.get("matric_number", ""),
+        },
         "member": member,
-        "workspace": workspace_rows[0] if workspace_rows else None,
     })
 
-
-@app.post("/api/bootstrap")
-def bootstrap():
-    user, token = require_identity()
-    data = json_body()
-    workspace_name = safe_text(data.get("workspace_name") or "SEN GROUP 06", "Workspace name", 80, required=True)
-    full_name = safe_text(data.get("full_name"), "Full name", 100, required=True)
-    matric_number = normalize_matric_number(data.get("matric_number"))
-    code = safe_text(data.get("setup_code"), "Setup code", 100, required=True)
-    result = sb_request(
-        "POST", "rpc/pynexus_bootstrap_workspace", token,
-        payload={
-            "p_workspace_name": workspace_name,
-            "p_admin_name": full_name,
-            "p_admin_matric_number": matric_number,
-            "p_code_hash": hash_token(code),
-        },
-    )
-    return api_response({"ok": True, "workspace": result})
 
 
 @app.post("/api/invites/accept")
 def accept_invite():
     user, token = require_identity()
-    data = json_body()
-    invite = safe_text(data.get("invite_token"), "Invite link", 200, required=True)
-    full_name = safe_text(data.get("full_name"), "Full name", 100, required=True)
-    matric_number = normalize_matric_number(data.get("matric_number"))
+    invite = safe_text(json_body().get("invite_token"), "Invite link", 200, required=True)
     result = sb_request(
         "POST", "rpc/pynexus_accept_invite", token,
-        payload={
-            "p_token_hash": hash_token(invite),
-            "p_full_name": full_name,
-            "p_matric_number": matric_number,
-        },
+        payload={"p_token_hash": hash_token(invite)},
     )
     return api_response({"ok": True, "membership": result})
-
 
 @app.get("/api/projects")
 def list_projects():
     user, token, member = require_context()
-    rows = sb_request(
+    projects = sb_request(
         "GET", "pynexus_projects", token,
-        params={"select": "*", "workspace_id": f"eq.{member['workspace_id']}", "order": "created_at.desc"},
+        params={"select": "*", "workspace_id": f"eq.{member['workspace_id']}",
+                "order": "created_at.desc"},
     )
-    return api_response({"projects": rows, "role": member["role"]})
+    memberships = sb_request(
+        "GET", "pynexus_project_members", token,
+        params={"select": "project_id,role", "user_id": f"eq.{user['id']}"},
+    )
+    roles = {row["project_id"]: row["role"] for row in memberships}
+    visible = []
+    for item in projects:
+        role = roles.get(item["id"])
+        if role:
+            item["role"] = role
+            visible.append(item)
+    return api_response({"projects": visible})
 
 
 @app.post("/api/projects")
 def create_project():
     user, token, member = require_context()
-    require_admin(user, token, member)
     data = json_body()
     name = safe_text(data.get("name"), "Project name", 100, required=True)
     description = safe_text(data.get("description"), "Description", 1000)
@@ -459,14 +453,14 @@ def create_project():
         prefer="return=representation",
     )
     project = rows[0]
+    project["role"] = "admin"
     insert_activity(token, member, "project_created", {"name": name}, project_id=project["id"])
     return api_response({"project": project}, 201)
-
 
 @app.patch("/api/projects/<project_id>")
 def update_project(project_id):
     user, token, member = require_context()
-    require_admin(user, token, member)
+    project, _ = require_project_access(user, token, project_id, admin=True)
     data = json_body()
     updates = {}
     if "name" in data:
@@ -480,7 +474,7 @@ def update_project(project_id):
     rows = sb_request(
         "PATCH", "pynexus_projects", token,
         payload=updates,
-        params={"id": f"eq.{project_id}", "workspace_id": f"eq.{member['workspace_id']}"},
+        params={"id": f"eq.{project_id}", "workspace_id": f"eq.{project['workspace_id']}"},
         prefer="return=representation",
     )
     if not rows:
@@ -488,46 +482,63 @@ def update_project(project_id):
     insert_activity(token, member, "project_updated", {"name": rows[0]["name"]}, project_id=project_id)
     return api_response({"project": rows[0]})
 
-
 @app.get("/api/members")
 def list_members():
-    user, token, member = require_context()
-    rows = sb_request(
-        "GET", "pynexus_members", token,
-        params={
-            "select": "id,user_id,full_name,email,matric_number,role,created_at",
-            "workspace_id": f"eq.{member['workspace_id']}",
-            "order": "created_at.asc",
-        },
+    user, token, _profile = require_context()
+    project_id = safe_text(request.args.get("project_id"), "Project", 80, required=True)
+    project, _membership = require_project_access(user, token, project_id)
+    project_members = sb_request(
+        "GET", "pynexus_project_members", token,
+        params={"select": "user_id,role,created_at", "project_id": f"eq.{project_id}",
+                "order": "created_at.asc"},
     )
-    return api_response({"members": rows, "role": member["role"]})
+    user_ids = [row["user_id"] for row in project_members]
+    if not user_ids:
+        return api_response({"members": [], "role": _membership["role"]})
+    profiles = sb_request(
+        "GET", "pynexus_members", token,
+        params={"select": "user_id,full_name,email,matric_number,created_at",
+                "workspace_id": f"eq.{project['workspace_id']}",
+                "user_id": "in.(" + ",".join(user_ids) + ")"},
+    )
+    profile_by_id = {row["user_id"]: row for row in profiles}
+    members = []
+    for row in project_members:
+        profile = profile_by_id.get(row["user_id"])
+        if profile:
+            members.append({**profile, "role": row["role"]})
+    return api_response({"members": members, "role": _membership["role"]})
 
 
 @app.patch("/api/members/<user_id>")
 def update_member(user_id):
-    user, token, member = require_context()
-    require_admin(user, token, member)
+    user, token, _profile = require_context()
     data = json_body()
+    project_id = safe_text(data.get("project_id"), "Project", 80, required=True)
+    project, _membership = require_project_access(user, token, project_id, admin=True)
     new_role = data.get("role")
     if new_role not in ("admin", "member"):
         raise ApiError("Role must be admin or member.")
+    if user_id == user["id"]:
+        raise ApiError("You cannot change your own project role.")
     target = sb_request(
-        "GET", "pynexus_members", token,
-        params={"select": "id,user_id,role", "workspace_id": f"eq.{member['workspace_id']}", "user_id": f"eq.{user_id}", "limit": "1"},
+        "GET", "pynexus_project_members", token,
+        params={"select": "project_id,user_id,role", "project_id": f"eq.{project_id}",
+                "user_id": f"eq.{user_id}", "limit": "1"},
     )
     if not target:
-        raise ApiError("Member not found.", 404)
+        raise ApiError("Project member not found.", 404)
     if target[0]["role"] == "admin" and new_role == "member":
         admins = sb_request(
-            "GET", "pynexus_members", token,
-            params={"select": "id", "workspace_id": f"eq.{member['workspace_id']}", "role": "eq.admin"},
+            "GET", "pynexus_project_members", token,
+            params={"select": "user_id", "project_id": f"eq.{project_id}", "role": "eq.admin"},
         )
         if len(admins) <= 1:
-            raise ApiError("The workspace must keep at least one admin.")
+            raise ApiError("The project must keep at least one admin.")
     rows = sb_request(
-        "PATCH", "pynexus_members", token,
+        "PATCH", "pynexus_project_members", token,
         payload={"role": new_role},
-        params={"workspace_id": f"eq.{member['workspace_id']}", "user_id": f"eq.{user_id}"},
+        params={"project_id": f"eq.{project_id}", "user_id": f"eq.{user_id}"},
         prefer="return=representation",
     )
     return api_response({"member": rows[0] if rows else None})
@@ -535,92 +546,112 @@ def update_member(user_id):
 
 @app.delete("/api/members/<user_id>")
 def remove_member(user_id):
-    user, token, member = require_context()
-    require_admin(user, token, member)
+    user, token, _profile = require_context()
+    project_id = safe_text(request.args.get("project_id"), "Project", 80, required=True)
+    project, _membership = require_project_access(user, token, project_id, admin=True)
     if user_id == user["id"]:
-        raise ApiError("You cannot remove your own admin account.")
+        raise ApiError("You cannot remove your own project admin account.")
     target = sb_request(
-        "GET", "pynexus_members", token,
-        params={"select": "id,user_id,role", "workspace_id": f"eq.{member['workspace_id']}", "user_id": f"eq.{user_id}", "limit": "1"},
+        "GET", "pynexus_project_members", token,
+        params={"select": "project_id,user_id,role", "project_id": f"eq.{project_id}",
+                "user_id": f"eq.{user_id}", "limit": "1"},
     )
     if not target:
-        raise ApiError("Member not found.", 404)
+        raise ApiError("Project member not found.", 404)
     if target[0]["role"] == "admin":
         admins = sb_request(
-            "GET", "pynexus_members", token,
-            params={"select": "id", "workspace_id": f"eq.{member['workspace_id']}", "role": "eq.admin"},
+            "GET", "pynexus_project_members", token,
+            params={"select": "user_id", "project_id": f"eq.{project_id}", "role": "eq.admin"},
         )
         if len(admins) <= 1:
-            raise ApiError("The workspace must keep at least one admin.")
-    sb_request("DELETE", "pynexus_members", token, params={"workspace_id": f"eq.{member['workspace_id']}", "user_id": f"eq.{user_id}"})
+            raise ApiError("The project must keep at least one admin.")
+    sb_request(
+        "DELETE", "pynexus_project_members", token,
+        params={"project_id": f"eq.{project_id}", "user_id": f"eq.{user_id}"},
+    )
     return api_response({"ok": True})
-
 
 @app.route("/api/invites", methods=["GET", "POST"])
 def invites():
     user, token, member = require_context()
-    require_admin(user, token, member)
     if request.method == "GET":
+        project_id = safe_text(request.args.get("project_id"), "Project", 80, required=True)
+        project, _membership = require_project_access(user, token, project_id, admin=True)
         rows = sb_request(
             "GET", "pynexus_invites", token,
             params={
-                "select": "id,email,expires_at,accepted_at,revoked_at,created_at",
-                "workspace_id": f"eq.{member['workspace_id']}",
+                "select": "id,project_id,email,expires_at,accepted_at,revoked_at,created_at",
+                "workspace_id": f"eq.{project['workspace_id']}",
+                "project_id": f"eq.{project_id}",
                 "order": "created_at.desc",
             },
         )
         return api_response({"invites": rows})
 
     data = json_body()
+    project_id = safe_text(data.get("project_id"), "Project", 80, required=True)
+    project, _membership = require_project_access(user, token, project_id, admin=True)
     email = safe_text(data.get("email"), "Invite email", 254).lower() or None
     if email and not re.match(r"^[^\s@]+@[^\s@]+\.[^\s@]+$", email):
         raise ApiError("Enter a valid email address.")
-    raw_token = secrets.token_urlsafe(28)
-    expires_at = (datetime.now(timezone.utc) + timedelta(days=7)).isoformat()
+    raw_token = secrets.token_urlsafe(32)
     rows = sb_request(
         "POST", "pynexus_invites", token,
         payload={
-            "workspace_id": member["workspace_id"],
+            "workspace_id": project["workspace_id"],
+            "project_id": project_id,
             "token_hash": hash_token(raw_token),
             "email": email,
-            "expires_at": expires_at,
+            "expires_at": None,
             "created_by": user["id"],
         },
         prefer="return=representation",
     )
-    invite_url = request.host_url.rstrip("/") + "/join/" + raw_token
-    return api_response({"invite": rows[0], "invite_url": invite_url}, 201)
+    invite_url = APP_BASE_URL + "/join/" + raw_token
+    return api_response({"invite": rows[0], "invite_url": invite_url, "expires": False}, 201)
 
 
 @app.delete("/api/invites/<invite_id>")
 def revoke_invite(invite_id):
     user, token, member = require_context()
-    require_admin(user, token, member)
+    rows = sb_request(
+        "GET", "pynexus_invites", token,
+        params={"select": "id,workspace_id,project_id",
+                "id": f"eq.{invite_id}", "workspace_id": f"eq.{member['workspace_id']}", "limit": "1"},
+    )
+    if not rows:
+        raise ApiError("Invitation not found.", 404)
+    invite = rows[0]
+    if invite.get("project_id"):
+        require_project_access(user, token, invite["project_id"], admin=True)
+    else:
+        require_admin(user, token, member)
     sb_request(
         "PATCH", "pynexus_invites", token,
         payload={"revoked_at": datetime.now(timezone.utc).isoformat()},
-        params={"id": f"eq.{invite_id}", "workspace_id": f"eq.{member['workspace_id']}"},
+        params={"id": f"eq.{invite_id}", "workspace_id": f"eq.{invite['workspace_id']}"},
         prefer="return=minimal",
     )
     return api_response({"ok": True})
 
-
 @app.route("/api/projects/<project_id>/tasks", methods=["GET", "POST"])
 def project_tasks(project_id):
     user, token, member = require_context()
+    project, project_member = require_project_access(user, token, project_id)
     if request.method == "GET":
         rows = sb_request(
             "GET", "pynexus_tasks", token,
             params={
                 "select": "*",
-                "workspace_id": f"eq.{member['workspace_id']}",
+                "workspace_id": f"eq.{project['workspace_id']}",
                 "project_id": f"eq.{project_id}",
                 "order": "created_at.desc",
             },
         )
         return api_response({"tasks": rows})
 
-    require_admin(user, token, member)
+    if project_member.get("role") != "admin":
+        raise ApiError("Only a project admin can create tasks.", 403)
     data = json_body()
     title = safe_text(data.get("title"), "Task title", 160, required=True)
     description = safe_text(data.get("description"), "Description", 3000)
@@ -633,18 +664,19 @@ def project_tasks(project_id):
     assignee_id = data.get("assignee_id") or None
     if assignee_id:
         matching = sb_request(
-            "GET", "pynexus_members", token,
-            params={"select": "user_id", "workspace_id": f"eq.{member['workspace_id']}", "user_id": f"eq.{assignee_id}", "limit": "1"},
+            "GET", "pynexus_project_members", token,
+            params={"select": "user_id", "project_id": f"eq.{project_id}",
+                    "user_id": f"eq.{assignee_id}", "limit": "1"},
         )
         if not matching:
-            raise ApiError("Choose a member of this workspace.")
+            raise ApiError("Choose a member of this project.")
     due_date = data.get("due_date") or None
     if due_date and not re.match(r"^\d{4}-\d{2}-\d{2}$", due_date):
         raise ApiError("Enter a valid due date.")
     rows = sb_request(
         "POST", "pynexus_tasks", token,
         payload={
-            "workspace_id": member["workspace_id"],
+            "workspace_id": project["workspace_id"],
             "project_id": project_id,
             "title": title,
             "description": description,
@@ -663,7 +695,14 @@ def project_tasks(project_id):
 
 @app.patch("/api/tasks/<task_id>")
 def update_task(task_id):
-    user, token, member = require_context()
+    user, token, _profile = require_context()
+    tasks = sb_request(
+        "GET", "pynexus_tasks", token,
+        params={"select": "id,project_id", "id": f"eq.{task_id}", "limit": "1"},
+    )
+    if not tasks:
+        raise ApiError("Task not found.", 404)
+    require_project_access(user, token, tasks[0]["project_id"])
     data = json_body()
     allowed = {"title", "description", "status", "priority", "assignee_id", "due_date"}
     updates = {key: data[key] for key in allowed if key in data}
@@ -689,13 +728,18 @@ def update_task(task_id):
 @app.delete("/api/tasks/<task_id>")
 def delete_task(task_id):
     user, token, member = require_context()
-    require_admin(user, token, member)
+    tasks = sb_request(
+        "GET", "pynexus_tasks", token,
+        params={"select": "id,project_id", "id": f"eq.{task_id}", "limit": "1"},
+    )
+    if not tasks:
+        raise ApiError("Task not found.", 404)
+    project, _project_member = require_project_access(user, token, tasks[0]["project_id"], admin=True)
     sb_request(
         "DELETE", "pynexus_tasks", token,
-        params={"id": f"eq.{task_id}", "workspace_id": f"eq.{member['workspace_id']}"},
+        params={"id": f"eq.{task_id}", "workspace_id": f"eq.{project['workspace_id']}"},
     )
     return api_response({"ok": True})
-
 
 @app.get("/api/activity")
 def activity():
@@ -715,7 +759,6 @@ def activity():
 @app.route("/api/share-links", methods=["GET", "POST"])
 def share_links():
     user, token, member = require_context()
-    require_admin(user, token, member)
     if request.method == "GET":
         rows = sb_request(
             "GET", "pynexus_share_links", token,
@@ -729,12 +772,7 @@ def share_links():
 
     data = json_body()
     project_id = safe_text(data.get("project_id"), "Project", 80, required=True)
-    projects = sb_request(
-        "GET", "pynexus_projects", token,
-        params={"select": "id", "id": f"eq.{project_id}", "workspace_id": f"eq.{member['workspace_id']}", "limit": "1"},
-    )
-    if not projects:
-        raise ApiError("Project not found.", 404)
+    project, _project_member = require_project_access(user, token, project_id, admin=True)
     password = str(data.get("password") or "")
     if password and len(password) < 6:
         raise ApiError("Use at least 6 characters for a share password.")
@@ -752,7 +790,7 @@ def share_links():
     rows = sb_request(
         "POST", "pynexus_share_links", token,
         payload={
-            "workspace_id": member["workspace_id"],
+            "workspace_id": project["workspace_id"],
             "project_id": project_id,
             "token_hash": hash_token(raw_token),
             "password_hash": hash_share_password(password),
@@ -764,7 +802,7 @@ def share_links():
     insert_activity(token, member, "share_link_created", {"project_id": project_id}, project_id=project_id)
     return api_response({
         "share_link": rows[0],
-        "share_url": request.host_url.rstrip("/") + "/s/" + raw_token,
+        "share_url": APP_BASE_URL + "/s/" + raw_token,
         "password_protected": bool(password),
     }, 201)
 
@@ -772,15 +810,22 @@ def share_links():
 @app.delete("/api/share-links/<link_id>")
 def revoke_share_link(link_id):
     user, token, member = require_context()
-    require_admin(user, token, member)
+    rows = sb_request(
+        "GET", "pynexus_share_links", token,
+        params={"select": "id,project_id,workspace_id", "id": f"eq.{link_id}",
+                "workspace_id": f"eq.{member['workspace_id']}", "limit": "1"},
+    )
+    if not rows:
+        raise ApiError("Share link not found.", 404)
+    link = rows[0]
+    require_project_access(user, token, link["project_id"], admin=True)
     sb_request(
         "PATCH", "pynexus_share_links", token,
         payload={"revoked_at": datetime.now(timezone.utc).isoformat()},
-        params={"id": f"eq.{link_id}", "workspace_id": f"eq.{member['workspace_id']}"},
+        params={"id": f"eq.{link_id}", "workspace_id": f"eq.{link['workspace_id']}"},
         prefer="return=minimal",
     )
     return api_response({"ok": True})
-
 
 def get_shared_project(raw_token: str, password: str | None = None):
     if not SUPABASE_URL or not SUPABASE_ANON_KEY:
