@@ -138,7 +138,7 @@ Required configuration:
 | `FLASK_SECRET_KEY` | Flask application secret |
 | `SHARE_PASSWORD_PEPPER` | Server-side HMAC pepper for share passwords |
 
-No service-role or database-owner key is used by the application.
+No service-role or database-owner key is used by the application. The connected Supabase project currently reports leaked-password protection as disabled; enable Supabase Auth's compromised-password checks before inviting the wider class.
 
 ## 8. Design decisions
 
