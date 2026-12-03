@@ -137,15 +137,6 @@
       const profileName = me.user?.full_name || localStorage.getItem("pynexus_full_name") || "";
       const profileMatric = me.user?.matric_number || localStorage.getItem("pynexus_matric_number") || "";
 
-      if (me.needs_workspace && pendingInvite && profileName && profileMatric) {
-        await api("/api/invites/accept", {
-          method: "POST",
-          body: { invite_token: pendingInvite, full_name: profileName, matric_number: profileMatric }
-        });
-        localStorage.removeItem("pynexus_pending_invite");
-        me = await api("/api/me");
-      }
-
       if (me.needs_workspace) {
         state.user = me.user;
         $("#bootstrap-name").value = profileName;
