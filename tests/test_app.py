@@ -58,6 +58,10 @@ class PyNexusSmokeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"shareToken", response.data)
 
+    def test_successful_supabase_list_responses_remain_lists(self):
+        rows = [{"id": "member-1", "matric_number": "2023/1/00001"}]
+        self.assertEqual(server.decode_response(mocked_response(rows)), rows)
+
     def test_health_endpoint_is_public_and_does_not_return_keys(self):
         response = self.client.get("/api/health")
         self.assertEqual(response.status_code, 200)
