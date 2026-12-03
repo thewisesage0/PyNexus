@@ -74,14 +74,14 @@ PyNexus uses a layered, MVC-inspired structure:
 
 ### Component diagram
 
-```mermaid
+\`\`\`mermaid
 flowchart TB
     U[Browser: administrator / member / guest]
     V[HTML + CSS + JavaScript]
     F[Python Flask application]
     A[Supabase Auth]
     R[Supabase REST Data API]
-    P[(Supabase Postgres)]
+    P[(Dedicated PyNexus Postgres)]
     D[Vercel deployment]
 
     U --> V
@@ -91,14 +91,14 @@ flowchart TB
     R --> P
     D -. hosts .-> F
     P --- Q[RLS policies and validated RPC functions]
-```
+\`\`\`
 
 ### Request flow
 
 1. The browser sends a form or board action to a Flask endpoint.
 2. Flask validates the submitted values and reads the HTTP-only access token cookie.
 3. Supabase Auth verifies the user token when necessary.
-4. Flask makes a request to the Supabase Data API using the signed-in user's token, not a service-role credential.
+4. Flask makes a request to the Supabase Data API using the signed-in user's token and the publishable project key, not a service-role credential.
 5. Postgres evaluates RLS policies and constraints before returning or changing rows.
 6. Flask returns a small JSON response; the browser updates the relevant view and shows feedback.
 
@@ -118,27 +118,31 @@ flowchart TB
 
 An administrator is a workspace role, not a user-supplied sign-up field. The first administrator is created by a one-time server-provisioned setup code. Later users enter the workspace through an administrator-generated invitation.
 
-## 7. Deployment and configuration
+## 7. Deployment and database configuration
 
 - Git repository: https://github.com/thewisesage0/PyNexus
+- Live application: https://pynexus-iota.vercel.app
 - Runtime: Python 3.12
 - Web framework: Flask
 - Hosting: Vercel
-- Authentication and data: Supabase
-- Local entry point: `python app.py`
-- Runtime configuration is kept in Vercel environment variables or a local, untracked `.env` file.
+- Dedicated database project: pynexus
+- Supabase project reference: xnhkdlxotnpzjdrffcfb
+- Supabase region: eu-west-1
+- Supabase dashboard: https://supabase.com/dashboard/project/xnhkdlxotnpzjdrffcfb
+
+The dedicated PyNexus database is in the Abdulhawal organisation. It is separate from the Ascend API sandbox project. The initial schema is installed and all nine public PyNexus tables were verified with RLS enabled.
 
 Required configuration:
 
 | Variable | Purpose |
 |---|---|
-| `SUPABASE_URL` | Supabase project endpoint |
-| `SUPABASE_PUBLISHABLE_KEY` | Public project identifier used by the server |
-| `SUPABASE_ANON_KEY` | Legacy anon JWT used for the public read-only share RPC |
-| `FLASK_SECRET_KEY` | Flask application secret |
-| `SHARE_PASSWORD_PEPPER` | Server-side HMAC pepper for share passwords |
+| SUPABASE_URL | Dedicated PyNexus project endpoint |
+| SUPABASE_PUBLISHABLE_KEY | Public project key sent in the apikey header for Auth and authenticated Data API calls |
+| SUPABASE_ANON_KEY | Legacy anon JWT used only by the public read-only share RPC |
+| FLASK_SECRET_KEY | Flask application secret |
+| SHARE_PASSWORD_PEPPER | Server-side HMAC pepper for share passwords |
 
-No service-role or database-owner key is used by the application. The connected Supabase project currently reports leaked-password protection as disabled; enable Supabase Auth's compromised-password checks before inviting the wider class.
+No service-role or database-owner key is used by the application. Production, preview and development variables are configured in Vercel for the dedicated database.
 
 ## 8. Design decisions
 
@@ -148,6 +152,8 @@ No service-role or database-owner key is used by the application. The connected 
 - **Read-only share endpoint:** a public link must not become an alternative way to edit or enumerate the workspace.
 - **Plain JavaScript:** the UI is lightweight and avoids requiring a frontend build pipeline.
 
-## 9. Known scope boundaries
+## 9. Known scope boundaries and release checks
 
-This release is a single SEN GROUP 06 workspace with multiple projects. It does not include file attachments, real-time push notifications, multi-workspace switching, direct messages or a mobile native app. These can be considered future increments rather than increasing the complexity of the first release.
+This release is a single SEN GROUP 06 workspace with multiple projects. It does not include file attachments, real-time push notifications, multi-workspace switching, direct messages or a mobile native app.
+
+Automated unit/route tests cover Flask rendering, configuration health, request headers, signup/login request contracts, cookie flags, validation, error handling, token hashing and share-password hashing. Live mailbox confirmation, multi-user role/permission tests and manual responsive acceptance must still be completed with the group's real test accounts before treating those workflows as fully accepted.
