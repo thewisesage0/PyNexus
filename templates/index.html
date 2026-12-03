@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f7faf7">
+  <meta name="description" content="PyNexus — a shared project workspace for SEN GROUP 06.">
+  <title>PyNexus · SEN GROUP 06</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='app.css') }}">
+  <script>
+    window.PYNEXUS = {
+      shareToken: {{ (share_token or '')|tojson }},
+      inviteToken: {{ (invite_token or '')|tojson }}
+    };
+  </script>
+  <script defer src="{{ url_for('static', filename='app.js') }}"></script>
+</head>
+<body>
+  <div id="toast-region" class="toast-region" aria-live="polite"></div>
+
+  <section id="auth-screen" class="auth-shell">
+    <aside class="auth-aside">
+      <div class="brand brand-light">
+        <span class="brand-mark">P</span>
+        <span class="brand-name">pynexus</span>
+      </div>
+      <div class="auth-aside-copy">
+        <span class="eyebrow eyebrow-light">SEN GROUP 06 · SOFTWARE ENGINEERING</span>
+        <h1>Make the work<br>move forward.</h1>
+        <p>A clear space for your team to plan, own and deliver work together.</p>
+      </div>
+      <div class="auth-aside-foot">
+        <span class="status-dot"></span>
+        <span>One team. One shared direction.</span>
+      </div>
+    </aside>
+    <main class="auth-main">
+      <div class="auth-mobile-brand brand">
+        <span class="brand-mark">P</span><span class="brand-name">pynexus</span>
+      </div>
+      <div class="auth-card">
+        <div id="auth-heading">
+          <span class="eyebrow">WELCOME BACK</span>
+          <h2>Sign in to your workspace</h2>
+          <p class="muted">Pick up where your team left off.</p>
+        </div>
+        <form id="login-form" class="form-stack">
+          <label>Email address
+            <input type="email" name="email" placeholder="you@example.com" autocomplete="email" required>
+          </label>
+          <label>Password
+            <input type="password" name="password" placeholder="Your password" autocomplete="current-password" required>
+          </label>
+          <button class="button button-primary button-wide" type="submit">Sign in <span aria-hidden="true">↗</span></button>
+        </form>
+        <form id="signup-form" class="form-stack" hidden>
+          <label>Your name
+            <input type="text" name="full_name" placeholder="e.g. Abdul Hawal" autocomplete="name" minlength="2" maxlength="100" required>
+          </label>
+          <label>Email address
+            <input type="email" name="email" placeholder="you@example.com" autocomplete="email" required>
+          </label>
+          <label>Password
+            <input type="password" name="password" placeholder="At least 8 characters" autocomplete="new-password" minlength="8" required>
+          </label>
+          <button class="button button-primary button-wide" type="submit">Create account <span aria-hidden="true">↗</span></button>
+        </form>
+        <p id="auth-message" class="form-message" role="status"></p>
+        <div class="auth-switch">
+          <span id="auth-switch-copy">New to PyNexus?</span>
+          <button id="auth-switch" class="text-button" type="button">Create an account</button>
+        </div>
+        <div class="auth-footnote"><span class="mini-shield">✓</span> Private team workspace · Secure sign-in</div>
+      </div>
+      <div class="auth-bottom">Built for SEN GROUP 06 <span>·</span> PyNexus</div>
+    </main>
+  </section>
+
+  <section id="onboarding-screen" class="onboarding-shell" hidden>
+    <div class="onboarding-top">
+      <div class="brand"><span class="brand-mark">P</span><span class="brand-name">pynexus</span></div>
+      <span class="quiet-label">SEN GROUP 06</span>
+    </div>
+    <div class="onboarding-card">
+      <span class="step-label"><span class="step-number">01</span> WORKSPACE SETUP</span>
+      <h1>Let’s set up your team.</h1>
+      <p class="muted onboarding-intro">You’re the first person here, so you’ll become the workspace administrator. This setup code can only be used once.</p>
+      <form id="bootstrap-form" class="form-stack">
+        <label>Workspace name
+          <input name="workspace_name" value="SEN GROUP 06" maxlength="80" required>
+        </label>
+        <label>Your name
+          <input name="full_name" id="bootstrap-name" maxlength="100" required>
+        </label>
+        <label>One-time administrator setup code
+          <input name="setup_code" placeholder="Enter the setup code provided by the project owner" autocomplete="off" required>
+        </label>
+        <button class="button button-primary button-wide" type="submit">Create workspace <span aria-hidden="true">↗</span></button>
+      </form>
+      <p id="bootstrap-message" class="form-message" role="status"></p>
+      <p class="small-note">Already part of the team? Open the invitation link you received, then sign in.</p>
+    </div>
+  </section>
+
+  <div id="app-shell" class="app-shell" hidden>
+    <aside class="sidebar">
+      <div class="sidebar-brand">
+        <div class="brand"><span class="brand-mark">P</span><span class="brand-name">pynexus</span></div>
+        <span class="workspace-pill"><span></span> SEN GROUP 06</span>
+      </div>
+      <div class="sidebar-label">WORKSPACE</div>
+      <nav class="main-nav" aria-label="Main navigation">
+        <button class="nav-link active" data-view="overview"><span class="nav-icon">⌂</span> Overview</button>
+        <button class="nav-link" data-view="board"><span class="nav-icon">▦</span> Board</button>
+        <button class="nav-link" data-view="members"><span class="nav-icon">♧</span> Members</button>
+        <button class="nav-link" data-view="sharing"><span class="nav-icon">↗</span> Shared links</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="sidebar-help">
+          <span class="help-icon">?</span>
+          <div><strong>Need a hand?</strong><small>Keep your team in sync.</small></div>
+        </div>
+        <button id="logout-button" class="profile-button">
+          <span class="avatar" id="profile-avatar">P</span>
+          <span class="profile-meta"><strong id="profile-name">Your account</strong><small id="profile-role">Member</small></span>
+          <span class="logout-mark">↗</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div class="breadcrumb"><span>Workspace</span><span class="crumb-divider">/</span><strong id="breadcrumb-page">Overview</strong></div>
+        <div class="topbar-actions">
+          <label class="search-box"><span>⌕</span><input id="global-search" type="search" placeholder="Search tasks..." aria-label="Search tasks"></label>
+          <button id="top-new-task" class="button button-primary button-small admin-only">＋ New task</button>
+          <button id="mobile-menu" class="mobile-menu-button" aria-label="Toggle navigation">☰</button>
+        </div>
+      </header>
+
+      <div class="content-wrap">
+        <section id="overview-view" class="page-section">
+          <div class="page-heading">
+            <div>
+              <span class="eyebrow">YOUR TEAM, IN FOCUS</span>
+              <h1 id="welcome-heading">Good to have you back.</h1>
+              <p class="muted">A clear view of what’s moving and what needs attention.</p>
+            </div>
+            <div class="heading-date" id="today-date"></div>
+          </div>
+          <div class="stats-grid">
+            <article class="stat-card"><div class="stat-top"><span>All tasks</span><span class="stat-icon">▦</span></div><strong id="stat-total">0</strong><small>Across this workspace</small></article>
+            <article class="stat-card"><div class="stat-top"><span>In progress</span><span class="stat-icon stat-icon-blue">◷</span></div><strong id="stat-progress">0</strong><small>Work currently moving</small></article>
+            <article class="stat-card"><div class="stat-top"><span>Completed</span><span class="stat-icon stat-icon-green">✓</span></div><strong id="stat-done">0</strong><small>Tasks marked done</small></article>
+            <article class="stat-card"><div class="stat-top"><span>Overdue</span><span class="stat-icon stat-icon-amber">!</span></div><strong id="stat-overdue">0</strong><small>Needs a follow-up</small></article>
+          </div>
+          <div class="overview-grid">
+            <section class="panel project-panel">
+              <div class="panel-heading"><div><span class="eyebrow">WORK IN MOTION</span><h2>Your projects</h2></div><button class="text-button admin-only" id="overview-new-project">＋ New project</button></div>
+              <div id="overview-projects" class="project-list"></div>
+            </section>
+            <section class="panel activity-panel">
+              <div class="panel-heading"><div><span class="eyebrow">THE LATEST</span><h2>Recent activity</h2></div><span class="live-label"><span></span> LIVE</span></div>
+              <div id="activity-list" class="activity-list"></div>
+            </section>
+          </div>
+          <section class="panel due-panel">
+            <div class="panel-heading"><div><span class="eyebrow">WHAT’S NEXT</span><h2>Upcoming deadlines</h2></div><button class="text-button" data-go-board>View board ↗</button></div>
+            <div id="upcoming-list" class="upcoming-list"></div>
+          </section>
+        </section>
+
+        <section id="board-view" class="page-section" hidden>
+          <div class="page-heading board-heading">
+            <div>
+              <span class="eyebrow">PLAN · ASSIGN · DELIVER</span>
+              <h1>Project board</h1>
+              <p class="muted">Move work forward, one task at a time.</p>
+            </div>
+            <div class="board-actions">
+              <select id="project-select" aria-label="Select project"></select>
+              <button id="share-project-button" class="button button-secondary admin-only">↗ Share</button>
+              <button id="new-task-button" class="button button-primary admin-only">＋ Add task</button>
+            </div>
+          </div>
+          <div class="board-toolbar">
+            <div class="board-legend"><span class="legend-dot"></span><span id="board-count">0 tasks</span><span class="toolbar-divider">·</span><span id="board-project-description">Your team board</span></div>
+            <div class="board-filters">
+              <select id="assignee-filter" aria-label="Filter by assignee"><option value="">All assignees</option></select>
+              <select id="priority-filter" aria-label="Filter by priority"><option value="">All priorities</option><option value="urgent">Urgent</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
+            </div>
+          </div>
+          <div id="kanban-board" class="kanban-grid"></div>
+          <p class="board-hint">Tip: drag a task to another column to update its status. Select a card to see its details.</p>
+        </section>
+
+        <section id="members-view" class="page-section" hidden>
+          <div class="page-heading">
+            <div><span class="eyebrow">PEOPLE MAKE THE PROJECT</span><h1>Team members</h1><p class="muted">Keep the right people in the loop.</p></div>
+            <button id="invite-member-button" class="button button-primary admin-only">＋ Invite member</button>
+          </div>
+          <div class="panel members-panel">
+            <div class="panel-heading"><div><h2>Workspace access</h2><p class="muted small-copy">Admins manage access. Members can update tasks assigned to them.</p></div><span id="member-count" class="count-chip">0 people</span></div>
+            <div id="members-list" class="members-list"></div>
+          </div>
+          <div class="panel invites-panel admin-only">
+            <div class="panel-heading"><div><h2>Pending invitations</h2><p class="muted small-copy">Invite links expire after seven days and can only be used once.</p></div></div>
+            <div id="invites-list" class="invites-list"></div>
+          </div>
+        </section>
+
+        <section id="sharing-view" class="page-section" hidden>
+          <div class="page-heading">
+            <div><span class="eyebrow">SHARE THE PROGRESS</span><h1>Shared links</h1><p class="muted">Give people a read-only view of a project without giving them an account.</p></div>
+            <button id="new-share-button" class="button button-primary admin-only">＋ Create share link</button>
+          </div>
+          <div class="panel share-links-panel">
+            <div class="panel-heading"><div><h2>Project access links</h2><p class="muted small-copy">You can add a password, set an expiry date, or revoke a link at any time.</p></div></div>
+            <div id="share-links-list" class="share-links-list"></div>
+          </div>
+          <div class="share-note"><span class="mini-shield">✓</span><p><strong>Read-only by design.</strong> People with a shared link can view that project’s task board, but cannot edit tasks or see your workspace member list.</p></div>
+        </section>
+      </div>
+      <footer class="main-footer"><span>PyNexus <span class="footer-dot">·</span> SEN GROUP 06</span><span>Keep the work moving.</span></footer>
+    </main>
+  </div>
+
+  <section id="share-screen" class="share-shell" hidden>
+    <header class="share-topbar"><div class="brand"><span class="brand-mark">P</span><span class="brand-name">pynexus</span></div><span class="share-readonly"><span></span> READ-ONLY PROJECT VIEW</span></header>
+    <main id="share-content" class="share-content">
+      <div id="share-password-panel" class="share-password-card" hidden>
+        <div class="share-lock">⌑</div><span class="eyebrow">PRIVATE PROJECT LINK</span><h1>This project is password protected.</h1><p class="muted">Enter the password shared by the project administrator to continue.</p>
+        <form id="share-password-form" class="form-stack"><label>Project password<input name="password" type="password" autocomplete="current-password" required></label><button class="button button-primary button-wide" type="submit">Unlock project ↗</button></form>
+        <p id="share-password-message" class="form-message" role="status"></p>
+      </div>
+      <div id="share-board-view" hidden>
+        <div class="page-heading"><div><span class="eyebrow">SEN GROUP 06 · SHARED VIEW</span><h1 id="shared-project-name">Project board</h1><p class="muted" id="shared-project-description"></p></div><span class="share-readonly-badge">Read only</span></div>
+        <div id="shared-kanban" class="kanban-grid share-kanban"></div>
+      </div>
+      <div id="share-error" class="share-error" hidden><span class="error-mark">!</span><h1>Link unavailable</h1><p class="muted" id="share-error-message">This link may have expired or been revoked.</p></div>
+    </main>
+    <footer class="share-footer">Shared securely with PyNexus <span>·</span> SEN GROUP 06</footer>
+  </section>
+
+  <dialog id="task-dialog" class="modal">
+    <form id="task-form" method="dialog">
+      <div class="modal-head"><div><span class="eyebrow" id="task-modal-eyebrow">TASK DETAILS</span><h2 id="task-modal-title">Create a task</h2></div><button type="button" class="icon-button" data-close-dialog="task-dialog" aria-label="Close">×</button></div>
+      <input type="hidden" name="task_id">
+      <div class="form-stack">
+        <label>Task title<input name="title" placeholder="What needs to get done?" maxlength="160" required></label>
+        <label>Description<textarea name="description" rows="3" placeholder="Add context, links or a clear definition of done..."></textarea></label>
+        <div class="form-row">
+          <label>Status<select name="status"><option value="todo">To do</option><option value="in_progress">In progress</option><option value="review">Review</option><option value="done">Done</option></select></label>
+          <label>Priority<select name="priority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option><option value="urgent">Urgent</option></select></label>
+        </div>
+        <div class="form-row">
+          <label>Assign to<select name="assignee_id" id="task-assignee"><option value="">Unassigned</option></select></label>
+          <label>Due date<input name="due_date" type="date"></label>
+        </div>
+      </div>
+      <div class="modal-actions"><button type="button" class="button button-quiet" data-close-dialog="task-dialog">Cancel</button><button class="button button-primary" type="submit">Save task</button></div>
+      <p id="task-form-message" class="form-message"></p>
+    </form>
+  </dialog>
+
+  <dialog id="project-dialog" class="modal">
+    <form id="project-form" method="dialog">
+      <div class="modal-head"><div><span class="eyebrow">WORKSPACE</span><h2>Create a project</h2></div><button type="button" class="icon-button" data-close-dialog="project-dialog" aria-label="Close">×</button></div>
+      <div class="form-stack">
+        <label>Project name<input name="name" placeholder="e.g. Research and requirements" maxlength="100" required></label>
+        <label>Description<textarea name="description" rows="3" placeholder="What is this project about?"></textarea></label>
+        <label>Accent colour<select name="accent"><option value="green">Fresh green</option><option value="blue">Blue</option><option value="amber">Amber</option><option value="violet">Violet</option></select></label>
+      </div>
+      <div class="modal-actions"><button type="button" class="button button-quiet" data-close-dialog="project-dialog">Cancel</button><button class="button button-primary" type="submit">Create project</button></div>
+      <p id="project-form-message" class="form-message"></p>
+    </form>
+  </dialog>
+
+  <dialog id="invite-dialog" class="modal modal-narrow">
+    <form id="invite-form" method="dialog">
+      <div class="modal-head"><div><span class="eyebrow">GROW THE TEAM</span><h2>Invite a member</h2></div><button type="button" class="icon-button" data-close-dialog="invite-dialog" aria-label="Close">×</button></div>
+      <p class="muted">Create a one-time invitation link. Share it with a teammate so they can create their own account.</p>
+      <div class="form-stack"><label>Email address <span class="optional-label">Optional</span><input type="email" name="email" placeholder="teammate@example.com"></label></div>
+      <div class="modal-actions"><button type="button" class="button button-quiet" data-close-dialog="invite-dialog">Cancel</button><button class="button button-primary" type="submit">Generate invite</button></div>
+      <div id="invite-result" class="generated-link" hidden></div>
+      <p id="invite-form-message" class="form-message"></p>
+    </form>
+  </dialog>
+
+  <dialog id="share-dialog" class="modal modal-narrow">
+    <form id="share-form" method="dialog">
+      <div class="modal-head"><div><span class="eyebrow">CONTROLLED ACCESS</span><h2>Create a share link</h2></div><button type="button" class="icon-button" data-close-dialog="share-dialog" aria-label="Close">×</button></div>
+      <p class="muted">Share a read-only snapshot of a project. Password protection is optional.</p>
+      <div class="form-stack">
+        <label>Project<select name="project_id" id="share-project-select" required></select></label>
+        <label>Password <span class="optional-label">Optional</span><input type="password" name="password" minlength="6" maxlength="128" placeholder="At least 6 characters"></label>
+        <label>Link expiry<select name="expires_in_days"><option value="7">7 days</option><option value="30" selected>30 days</option><option value="90">90 days</option><option value="never">Never</option></select></label>
+      </div>
+      <div class="modal-actions"><button type="button" class="button button-quiet" data-close-dialog="share-dialog">Cancel</button><button class="button button-primary" type="submit">Create link</button></div>
+      <div id="share-result" class="generated-link" hidden></div>
+      <p id="share-form-message" class="form-message"></p>
+    </form>
+  </dialog>
+
+  <script>
+    // Native dialogs are managed by the application script.
+  </script>
+</body>
+</html>
