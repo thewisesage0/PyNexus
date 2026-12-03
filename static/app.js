@@ -102,7 +102,7 @@
   }
   function copyText(text, label = "Copied to clipboard") {
     if (!text) return;
-    navigator.clipboard?.writeText(text).then(() => toast(label)).catch(() => {
+    const fallback = () => {
       const helper = document.createElement("textarea");
       helper.value = text;
       document.body.append(helper);
@@ -110,7 +110,12 @@
       document.execCommand("copy");
       helper.remove();
       toast(label);
-    });
+    };
+    if (navigator.clipboard?.writeText) {
+      navigator.clipboard.writeText(text).then(() => toast(label)).catch(fallback);
+    } else {
+      fallback();
+    }
   }
 
   function showAuthMode(mode) {
@@ -191,12 +196,15 @@
   }
 
   async function loadTasks() {
-    if (!state.activeProjectId) {
+    const visibleProjects = state.projects.filter((item) => !item.is_archived);
+    if (!visibleProjects.length) {
       state.tasks = [];
       return;
     }
-    const data = await api("/api/projects/" + encodeURIComponent(state.activeProjectId) + "/tasks");
-    state.tasks = data.tasks || [];
+    const results = await Promise.all(visibleProjects.map((item) =>
+      api("/api/projects/" + encodeURIComponent(item.id) + "/tasks")
+    ));
+    state.tasks = results.flatMap((item) => item.tasks || []);
   }
 
   function updateIdentity() {
@@ -452,14 +460,17 @@
     form.elements.assignee_id.value = task?.assignee_id || "";
     form.elements.due_date.value = dateOnly(task?.due_date);
     const memberEdit = Boolean(task && !isAdmin());
-    $("#task-modal-title").textContent = task ? "Task details" : "Create a task";
+    const readOnly = Boolean(task && !canEditTask(task));
+    $("#task-modal-title").textContent = task ? (readOnly ? "Task details" : "Edit task") : "Create a task";
     $("#task-modal-eyebrow").textContent = task ? "TASK DETAILS" : "NEW WORK ITEM";
     form.elements.title.disabled = memberEdit;
     form.elements.priority.disabled = memberEdit;
     form.elements.assignee_id.disabled = memberEdit;
     form.elements.due_date.disabled = memberEdit;
-    form.elements.status.disabled = memberEdit && task.assignee_id !== state.user.id;
-    $("#task-form-message").textContent = "";
+    form.elements.status.disabled = readOnly;
+    form.elements.description.disabled = readOnly;
+    $("button[type=submit]", form).hidden = readOnly;
+    $("#task-form-message").textContent = readOnly ? "You can view this task, but only its assignee or a workspace admin can update it." : "";
     const deleteButton = $("#task-delete-button");
     if (deleteButton) deleteButton.remove();
     if (task && isAdmin()) {
