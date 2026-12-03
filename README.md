@@ -1,1 +1,84 @@
-# PyNexus
+# PyNexus — SEN GROUP 06
+
+**A focused project workspace for student teams.** Plan work, assign responsibility, track progress on a Kanban board, and share a read-only project view with an optional password.
+
+> Software Engineering project · SEN GROUP 06 · Python + Flask
+
+## What it includes
+
+- Email/password accounts with a first-admin setup flow and invite-only team joining.
+- Workspace onboarding and admin/member roles.
+- Projects and a four-stage Kanban board: To do, In progress, Review, and Done.
+- Task creation, priority, due dates, assignment, drag-and-drop status changes, and task editing.
+- Member invitations with one-time links.
+- Read-only project share links with optional password protection, expiry, and revocation.
+- Activity feed, dashboard metrics, search, filters, and responsive layouts.
+- Supabase Auth + Postgres with Row Level Security; Flask API deployed on Vercel.
+
+## Stack
+
+| Layer | Technology |
+|---|---|
+| Backend | Python 3.12, Flask |
+| Database | Supabase Postgres |
+| Authentication | Supabase Auth |
+| Data access | Supabase REST API using per-user JWTs |
+| Frontend | HTML, CSS, vanilla JavaScript |
+| Hosting | Vercel |
+| Version control | GitHub |
+
+## First-time setup
+
+1. Open the deployed PyNexus URL.
+2. Create your account with an email address you can access.
+3. Complete email verification if Supabase asks for it, then sign in.
+4. Create the workspace named **SEN GROUP 06** using the one-time administrator setup code shared with the project owner.
+5. The first administrator can create invite links from **Members**. Teammates create their own accounts from those links.
+6. Create tasks, assign owners, move cards across the board, and share read-only project links.
+
+The bootstrap code is one-time. Do not paste it into GitHub or share it with the entire class.
+
+## Local development
+
+Python 3.12 is recommended.
+
+```bash
+python -m venv .venv
+# Windows PowerShell:
+.venv\Scripts\Activate.ps1
+# macOS/Linux:
+# source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+Copy `.env.example` to `.env` and set the Supabase URL, publishable key, anonymous key, Flask secret, and share-password pepper. Then run:
+
+```bash
+python app.py
+```
+
+Open http://127.0.0.1:5000.
+
+## Documentation
+
+- [Software architecture and development model](docs/architecture.md)
+- [Use-case and data-flow diagrams](docs/use-case-and-dfd.md)
+- [Database design and security](docs/database-design.md)
+- [Test plan](docs/testing.md)
+
+## Security notes
+
+- Never place a Supabase service-role/secret key in this application.
+- Data access uses the signed-in user's JWT; database RLS policies enforce workspace boundaries.
+- Share tokens are random, only their SHA-256 hashes are stored, and shared views are read-only.
+- Optional share passwords are HMAC-hashed with a server-side pepper; raw passwords are never stored.
+- The initial administrator code is consumed during workspace creation.
+- Use HTTPS in production and keep all environment secrets in Vercel, not in Git.
+
+## Project scope
+
+This version is designed for a single SEN GROUP 06 workspace with multiple projects. Admins manage members, tasks, and project sharing. Members can view the team's board and update the status/description of tasks assigned to them.
+
+---
+
+Made for SEN GROUP 06 · PyNexus
