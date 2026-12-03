@@ -86,8 +86,8 @@
     </div>
     <div class="onboarding-card">
       <span class="step-label"><span class="step-number">01</span> WORKSPACE SETUP</span>
-      <h1>Let’s set up your team.</h1>
-      <p class="muted onboarding-intro">You’re the first person here, so you’ll become the workspace administrator. This setup code can only be used once.</p>
+      <h1 id="onboarding-title">Let’s set up your team.</h1>
+      <p id="onboarding-copy" class="muted onboarding-intro">You’re the first person here, so you’ll become the workspace administrator. This setup code can only be used once.</p>
       <form id="bootstrap-form" class="form-stack">
         <label>Workspace name
           <input name="workspace_name" value="SEN GROUP 06" maxlength="80" required>
@@ -100,6 +100,13 @@
         </label>
         <button class="button button-primary button-wide" type="submit">Create workspace <span aria-hidden="true">↗</span></button>
       </form>
+      <form id="invite-accept-form" class="form-stack" hidden>
+        <label>Your name
+          <input type="text" name="full_name" id="invite-full-name" maxlength="100" autocomplete="name" required>
+        </label>
+        <button class="button button-primary button-wide" type="submit">Join workspace <span aria-hidden="true">↗</span></button>
+      </form>
+      <p id="invite-accept-message" class="form-message" role="status"></p>
       <p id="bootstrap-message" class="form-message" role="status"></p>
       <p class="small-note">Already part of the team? Open the invitation link you received, then sign in.</p>
     </div>
