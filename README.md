@@ -10,7 +10,7 @@
 
 ## Data isolation
 
-PyNexus now uses its own Supabase project named **pynexus** in the Abdulhawal organisation (eu-west-1). It is separate from the Ascend API sandbox; PyNexus does not read or write Ascend API tables. Its nine application tables use the pynexus_ prefix and have Row Level Security enabled.
+PyNexus now uses its own Supabase project named **pynexus** in the Abdulhawal organisation (eu-west-1). It is separate from the Ascend API sandbox; PyNexus does not read or write Ascend API tables. Its ten application tables use the pynexus_ prefix and have Row Level Security enabled.
 
 ## What it includes
 
@@ -63,6 +63,7 @@ Open http://127.0.0.1:5000.
 - [Matric-number migration](migrations/002_member_matric_no.sql)
 - [Project collaboration migration](migrations/003_project_level_collaboration.sql)
 - [Legacy invite migration](migrations/004_scope_existing_invites.sql)
+- [Existing account profile backfill](migrations/005_backfill_preexisting_accounts.sql)
 - [Automated tests](tests/test_app.py)
 - [GitHub Actions checks](.github/workflows/ci.yml)
 - [Software architecture and development model](docs/architecture.md)
