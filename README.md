@@ -1,6 +1,6 @@
 # PyNexus — SEN GROUP 06
 
-**A focused project workspace for student teams.** Plan work, assign responsibility, track progress on a Kanban board, and share a read-only project view with an optional password.
+**A considered workspace for student teams.** Organise projects, give every task an owner, and make progress visible through a calm, focused Kanban experience.
 
 > Software Engineering project · SEN GROUP 06 · Python + Flask
 
@@ -14,7 +14,8 @@ PyNexus now uses its own Supabase project named **pynexus** in the Abdulhawal or
 
 ## What it includes
 
-- Email/password accounts with a first-admin setup flow and invite-only team joining.
+- Email/password accounts with immediate sign-in (once Supabase Email confirmation is disabled), first-admin setup, and invite-only team joining.
+- Required student matric numbers, normalised and unique within the workspace.
 - Workspace onboarding and admin/member roles.
 - Projects and a four-stage Kanban board: To do, In progress, Review, and Done.
 - Task creation, priority, due dates, assignment, drag-and-drop status changes, and task editing.
@@ -38,11 +39,11 @@ PyNexus now uses its own Supabase project named **pynexus** in the Abdulhawal or
 ## First-time setup
 
 1. Open the deployed PyNexus URL.
-2. Create your account with an email address you can access.
-3. Complete email verification if Supabase asks for it, then sign in.
-4. Create the workspace named **SEN GROUP 06** using the one-time administrator setup code shared with the project owner.
-5. The first administrator can create invite links from **Members**. Teammates create their own accounts from those links.
-6. Create tasks, assign owners, move cards across the board, and share read-only project links.
+2. Create your account with your full name, matric number, email address and password.
+3. Once the Supabase Email provider's **Confirm email** option is disabled, PyNexus signs you in immediately. No verification-email round trip is required.
+4. The first account holder creates the **SEN GROUP 06** workspace using the one-time administrator setup code.
+5. The first administrator generates invite links from **Members**. Teammates register, then confirm their name and matric number before joining.
+6. Create projects, assign tasks, move cards across the board, and share read-only project links.
 
 The bootstrap code is one-time. Do not paste it into GitHub or share it with the entire class.
 
@@ -50,7 +51,7 @@ The bootstrap code is one-time. Do not paste it into GitHub or share it with the
 
 Python 3.12 is recommended.
 
-Create and activate a virtual environment, then install requirements from requirements.txt. Copy .env.example to .env and set the dedicated PyNexus Supabase URL, publishable key, legacy anon key, Flask secret, and share-password pepper. Then run:
+Create and activate a virtual environment, then install requirements from requirements.txt. Copy .env.example to .env and set the dedicated PyNexus Supabase URL, publishable key, legacy anon key, APP_BASE_URL, Flask secret, and share-password pepper. Then run:
 
     python app.py
 
@@ -58,7 +59,8 @@ Open http://127.0.0.1:5000.
 
 ## Documentation
 
-- [Database migration](migrations/001_pynexus_schema.sql)
+- [Initial database migration](migrations/001_pynexus_schema.sql)
+- [Matric-number migration](migrations/002_member_matric_no.sql)
 - [Automated tests](tests/test_app.py)
 - [GitHub Actions checks](.github/workflows/ci.yml)
 - [Software architecture and development model](docs/architecture.md)
@@ -76,6 +78,7 @@ Open http://127.0.0.1:5000.
 - Optional share passwords are HMAC-hashed with a server-side pepper; raw passwords are never stored.
 - The initial administrator code is consumed during workspace creation.
 - Use HTTPS in production and keep all environment secrets in Vercel, not in Git.
+- Supabase Email confirmation must be disabled for immediate signup sessions. This trades verified email ownership for a simpler first-use flow; matric numbers are format-checked but are not proof of student status.
 
 ## Project scope
 
