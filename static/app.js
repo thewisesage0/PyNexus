@@ -267,14 +267,14 @@
     $("#activity-list").innerHTML = state.activity.length ? state.activity.slice(0, 8).map((item) => {
       const who = memberById.get(item.actor_id) || "A teammate";
       const detail = item.details || {};
-      let verb = "updated the workspace";
+      let verb = "updated a project";
       if (item.event_type === "task_created") verb = 'created "' + (detail.title || "a task") + '"';
       if (item.event_type === "task_updated") verb = 'updated "' + (detail.title || "a task") + '"';
       if (item.event_type === "project_created") verb = 'created the project "' + (detail.name || "a project") + '"';
       if (item.event_type === "project_updated") verb = "updated a project";
       if (item.event_type === "member_joined") verb = "joined the team";
       if (item.event_type === "share_link_created") verb = "created a project share link";
-      if (item.event_type === "workspace_created") verb = "created the workspace";
+      if (item.event_type === "workspace_created") verb = "created the original project space";
       return '<div class="activity-row"><span class="activity-bullet">↗</span><div class="activity-copy"><strong>' + escapeHtml(who) + '</strong> ' + escapeHtml(verb) + '<small class="activity-time">' + escapeHtml(timeAgo(item.created_at)) + '</small></div></div>';
     }).join("") : emptyState("Nothing to report yet", "Your team's activity will appear here.");
 
@@ -433,7 +433,7 @@
       return '<div class="share-link-row"><span class="project-swatch swatch-green">↗</span><div class="share-link-main"><strong>' + escapeHtml(names.get(link.project_id) || "Project") + '</strong><small>' + (link.revoked_at ? "Revoked" : link.expires_at ? "Expires " + escapeHtml(formatDate(link.expires_at)) : "No expiry") + ' · Created ' + escapeHtml(formatDate(link.created_at)) + '</small></div>' +
         '<span class="link-state' + (expired ? ' expired' : '') + '">' + (link.revoked_at ? "Revoked" : "Read only") + '</span>' +
         (!expired ? '<button class="danger-button" data-revoke-share="' + escapeHtml(link.id) + '">Revoke</button>' : '') + '</div>';
-    }).join("") : emptyState("No shared links", "Create a read-only link when you need to share progress outside the workspace.");
+    }).join("") : emptyState("No shared links", "Create a read-only link when you need to share this project's progress outside your team.");
     $$("[data-revoke-share]").forEach((button) => button.addEventListener("click", async () => {
       if (!window.confirm("Revoke this share link? Anyone using it will lose access.")) return;
       try {
@@ -476,7 +476,7 @@
     form.elements.status.disabled = readOnly;
     form.elements.description.disabled = readOnly;
     $("button[type=submit]", form).hidden = readOnly;
-    $("#task-form-message").textContent = readOnly ? "You can view this task, but only its assignee or a workspace admin can update it." : "";
+    $("#task-form-message").textContent = readOnly ? "You can view this task, but only its assignee or a project admin can update it." : "";
     const deleteButton = $("#task-delete-button");
     if (deleteButton) deleteButton.remove();
     if (task && isAdmin()) {
