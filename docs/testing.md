@@ -54,7 +54,7 @@ The Python test suite uses Flask's test client and mocked upstream HTTP response
 
 ## 4. Live database verification
 
-The separate Supabase project was created for PyNexus (project reference xnhkdlxotnpzjdrffcfb, eu-west-1). The initial SQL migration applied successfully. The production Vercel deployment using the dedicated project settings is READY (deployment dpl_RfEtSycKKuVttxRPeXPmKTPLjxr4).
+The separate Supabase project was created for PyNexus (project reference xnhkdlxotnpzjdrffcfb, eu-west-1). The initial SQL migration applied successfully. The production Vercel deployment using the dedicated project settings is READY (deployment dpl_3BLta1wZZAB2H32fhXY3fHRfg72B).
 
 | Check | Result |
 |---|---|
