@@ -221,3 +221,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Vercel local project metadata
+.vercel/
+
+# Local env variants (keep the sample template)
+.env.*
+!.env.example
