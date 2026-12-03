@@ -392,7 +392,15 @@ class PyNexusSmokeTests(unittest.TestCase):
             if "/auth/v1/token?grant_type=refresh_token" in url:
                 return refreshed
             if "/rest/v1/pynexus_members" in url:
-                return mocked_response([])
+                return mocked_response([{
+                    "id": "member-test",
+                    "workspace_id": "workspace-test",
+                    "user_id": "user-test",
+                    "full_name": "Test Student",
+                    "email": "test@example.com",
+                    "matric_number": "2023/1/01234",
+                    "role": "member",
+                }])
             raise AssertionError(f"Unexpected Supabase request: {method} {url}")
 
         with self.configured_supabase(), patch("app.requests.request", side_effect=route_request):
@@ -402,7 +410,7 @@ class PyNexusSmokeTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.get_json()["authenticated"])
-        self.assertTrue(response.get_json()["needs_workspace"])
+        self.assertFalse(response.get_json()["needs_workspace"])
         cookies = response.headers.getlist("Set-Cookie")
         self.assertTrue(any("pynexus_access=rotated-access" in cookie for cookie in cookies))
         self.assertTrue(any("pynexus_refresh=rotated-refresh" in cookie for cookie in cookies))
