@@ -5,7 +5,12 @@
 > Software Engineering project · SEN GROUP 06 · Python + Flask
 
 **Live app:** https://pynexus-iota.vercel.app  
-**Source:** https://github.com/thewisesage0/PyNexus
+**Source:** https://github.com/thewisesage0/PyNexus  
+**Dedicated Supabase project:** https://supabase.com/dashboard/project/xnhkdlxotnpzjdrffcfb
+
+## Data isolation
+
+PyNexus now uses its own Supabase project named **pynexus** in the Abdulhawal organisation (eu-west-1). It is separate from the Ascend API sandbox; PyNexus does not read or write Ascend API tables. Its nine application tables use the pynexus_ prefix and have Row Level Security enabled.
 
 ## What it includes
 
@@ -23,7 +28,7 @@
 | Layer | Technology |
 |---|---|
 | Backend | Python 3.12, Flask |
-| Database | Supabase Postgres |
+| Database | Dedicated Supabase Postgres project |
 | Authentication | Supabase Auth |
 | Data access | Supabase REST API using per-user JWTs |
 | Frontend | HTML, CSS, vanilla JavaScript |
@@ -45,38 +50,28 @@ The bootstrap code is one-time. Do not paste it into GitHub or share it with the
 
 Python 3.12 is recommended.
 
-```bash
-python -m venv .venv
-# Windows PowerShell:
-.venv\Scripts\Activate.ps1
-# macOS/Linux:
-# source .venv/bin/activate
-pip install -r requirements.txt
-```
+Create and activate a virtual environment, then install requirements from requirements.txt. Copy .env.example to .env and set the dedicated PyNexus Supabase URL, publishable key, legacy anon key, Flask secret, and share-password pepper. Then run:
 
-Copy `.env.example` to `.env` and set the Supabase URL, publishable key, anonymous key, Flask secret, and share-password pepper. Then run:
-
-```bash
-python app.py
-```
+    python app.py
 
 Open http://127.0.0.1:5000.
 
 ## Documentation
 
 - [Database migration](migrations/001_pynexus_schema.sql)
-- [Automated smoke tests](tests/test_app.py)
+- [Automated tests](tests/test_app.py)
 - [GitHub Actions checks](.github/workflows/ci.yml)
-
 - [Software architecture and development model](docs/architecture.md)
 - [Use-case and data-flow diagrams](docs/use-case-and-dfd.md)
 - [Database design and security](docs/database-design.md)
-- [Test plan](docs/testing.md)
+- [Test plan and execution record](docs/testing.md)
 
 ## Security notes
 
 - Never place a Supabase service-role/secret key in this application.
 - Data access uses the signed-in user's JWT; database RLS policies enforce workspace boundaries.
+- The publishable project key is sent in the apikey header; a user's JWT is sent separately as the bearer token.
+- The legacy anon key is retained only for the public, read-only share RPC.
 - Share tokens are random, only their SHA-256 hashes are stored, and shared views are read-only.
 - Optional share passwords are HMAC-hashed with a server-side pepper; raw passwords are never stored.
 - The initial administrator code is consumed during workspace creation.
