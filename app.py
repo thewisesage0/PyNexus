@@ -767,6 +767,8 @@ def read_share(token):
     result = get_shared_project(token)
     if result.get("error"):
         raise ApiError(result["error"], 404)
+    if result.get("locked"):
+        raise ApiError("This link is temporarily locked after repeated incorrect passwords. Try again in 15 minutes.", 429)
     if result.get("needs_password"):
         return api_response({"password_required": True})
     return api_response(result)
@@ -780,6 +782,8 @@ def unlock_share(token):
     result = get_shared_project(token, password)
     if result.get("error"):
         raise ApiError(result["error"], 404)
+    if result.get("locked"):
+        raise ApiError("Too many incorrect passwords. This link is locked for 15 minutes.", 429)
     if result.get("needs_password"):
         raise ApiError("That password is incorrect.", 401)
     return api_response(result)
