@@ -16,9 +16,14 @@ from typing import Any
 from urllib.parse import quote
 
 import requests
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from flask import Flask, g, jsonify, render_template, request
 
 app = Flask(__name__, template_folder="templates", static_folder="static")
+app.config["SECRET_KEY"] = os.getenv("FLASK_SECRET_KEY") or secrets.token_hex(32)
 app.config["JSON_SORT_KEYS"] = False
 
 SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
