@@ -272,27 +272,36 @@ class PyNexusSmokeTests(unittest.TestCase):
         self.assertIn("same project", response.get_json()["error"])
 
     def test_expired_access_token_refreshes_and_rotates_cookies(self):
-        user_error = mocked_response({"message": "Invalid JWT"}, status=401)
         refreshed = mocked_response({
             "access_token": "rotated-access",
             "refresh_token": "rotated-refresh",
             "expires_in": 3600,
             "user": {"id": "user-test", "email": "test@example.com", "user_metadata": {}},
         })
-        members = mocked_response([])
-        with self.configured_supabase(), patch(
-            "app.requests.request", side_effect=[user_error, refreshed, members]
-        ) as upstream:
+        calls = []
+
+        def route_request(method, url, **kwargs):
+            calls.append((method, url))
+            if url.endswith("/auth/v1/user"):
+                return mocked_response({"message": "Invalid JWT"}, status=401)
+            if "/auth/v1/token?grant_type=refresh_token" in url:
+                return refreshed
+            if "/rest/v1/pynexus_members" in url:
+                return mocked_response([])
+            raise AssertionError(f"Unexpected Supabase request: {method} {url}")
+
+        with self.configured_supabase(), patch("app.requests.request", side_effect=route_request):
             self.client.set_cookie("pynexus_access", "expired-access")
             self.client.set_cookie("pynexus_refresh", "valid-refresh")
             response = self.client.get("/api/me")
+
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.get_json()["authenticated"])
         self.assertTrue(response.get_json()["needs_workspace"])
         cookies = response.headers.getlist("Set-Cookie")
         self.assertTrue(any("pynexus_access=rotated-access" in cookie for cookie in cookies))
         self.assertTrue(any("pynexus_refresh=rotated-refresh" in cookie for cookie in cookies))
-        self.assertEqual(upstream.call_count, 3)
+        self.assertEqual(len(calls), 3)
 
     def test_invalid_refresh_token_clears_stale_cookies(self):
         user_error = mocked_response({"message": "Invalid JWT"}, status=401)
