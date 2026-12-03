@@ -67,10 +67,10 @@ flowchart LR
 | Item | Description |
 |---|---|
 | Primary actor | Visitor |
-| Preconditions | The visitor has a valid email address and can receive verification email if confirmation is enabled. |
-| Main flow | The visitor opens Create account, enters a name, email and password, submits the form, verifies their email if requested and signs in. |
+| Preconditions | The visitor has a validly formatted matric number and an email address. The current low-friction setup disables email confirmation; email ownership is therefore not verified at registration. |
+| Main flow | The visitor opens Create account, enters their full name, matric number, email and password, then submits the form. When Supabase Email confirmation is disabled, the account receives a session and the user is signed in immediately. |
 | Alternative flow | If the email already exists or the password is invalid, the application displays an error and keeps the user on the form. |
-| Postcondition | Supabase Auth has authenticated the user; the browser has an HTTP-only session cookie. |
+| Postcondition | Supabase Auth has authenticated the user; the browser has HTTP-only access and refresh session cookies. |
 
 ### UC-02 — Create the first workspace
 
@@ -78,7 +78,7 @@ flowchart LR
 |---|---|
 | Primary actor | First authenticated user |
 | Preconditions | The user has signed in; the one-time bootstrap code is valid; no workspace has been created. |
-| Main flow | The user enters the workspace name, their name and the bootstrap code. Flask hashes the code and calls the database bootstrap function. The function locks the setup row, checks the hash, creates the workspace, assigns the user the admin role, creates the first project and consumes the code. |
+| Main flow | The user enters the workspace name, their name, matric number and the bootstrap code. Flask hashes the code and calls the database bootstrap function. The function locks the setup row, checks the hash, creates the workspace, assigns the user the admin role, creates the first project and consumes the code. |
 | Alternative flow | An invalid, expired or already-consumed code is rejected. A second workspace creation is rejected. |
 | Postcondition | SEN GROUP 06 has one initial administrator and a starter project. |
 
@@ -88,7 +88,7 @@ flowchart LR
 |---|---|
 | Primary actor | Administrator |
 | Preconditions | The administrator is signed in and is a workspace admin. |
-| Main flow | The administrator optionally enters an email, generates an invite and shares the returned one-time URL. The invite expires after seven days. The recipient creates an account, opens the invitation and joins the workspace as a member. |
+| Main flow | The administrator optionally enters an email, generates an invite and shares the returned one-time URL. The invite expires after seven days. The recipient creates an account with a matric number, opens the invitation, reviews their name and matric number, then explicitly joins the workspace as a member. |
 | Alternative flow | An expired, revoked, already-used or email-mismatched invitation is rejected. |
 | Postcondition | The invited user has one member record in the workspace. |
 
@@ -195,7 +195,7 @@ flowchart TB
 | Data store | Contents |
 |---|---|
 | D1 — Supabase Auth | User identity, email, password verification material, access and refresh sessions. |
-| D2 — Workspace and members | Workspace metadata, member identity within the workspace and role. |
+| D2 — Workspace and members | Workspace metadata, member identity within the workspace, email, matric number and role. |
 | D3 — Projects and tasks | Project descriptions, task details, assignments, status, priority and due date. |
 | D4 — Invitations and share links | Hashed one-time invite/share tokens, optional email restriction, password hash, expiry, revocation and failed share-password attempts. |
 | D5 — Activity | Actor, event type, related project/task, details and timestamp. |
