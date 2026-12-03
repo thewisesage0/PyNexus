@@ -59,7 +59,7 @@
       </div>
       <div class="auth-card">
         <div class="auth-topline">
-          <span>THE SEN GROUP 06 WORKSPACE</span>
+          <span>YOUR PROJECT SPACE</span>
           <span class="auth-online"><i></i> READY WHEN YOU ARE</span>
         </div>
         <div id="auth-heading">
@@ -96,58 +96,21 @@
           <span id="auth-switch-copy">New to PyNexus?</span>
           <button id="auth-switch" class="text-button" type="button">Create an account</button>
         </div>
-        <div class="auth-footnote"><span class="mini-shield">✓</span> Your account. Your team. A workspace built for focus.</div>
+        <div class="auth-footnote"><span class="mini-shield">✓</span> Your account. Your projects. Your people.</div>
       </div>
       <div class="auth-bottom">PY NEXUS <span>·</span> SEN GROUP 06 <span>·</span> MADE TO MOVE WORK FORWARD</div>
     </main>
   </section>
 
-  <section id="onboarding-screen" class="onboarding-shell" hidden>
-    <div class="onboarding-top">
-      <div class="brand"><span class="brand-mark">P</span><span class="brand-name">pynexus</span></div>
-      <span class="quiet-label">SEN GROUP 06</span>
-    </div>
-    <div class="onboarding-card">
-      <span class="step-label"><span class="step-number">01</span> WORKSPACE SETUP</span>
-      <h1 id="onboarding-title">Let’s set up your team.</h1>
-      <p id="onboarding-copy" class="muted onboarding-intro">You’re the first person here, so you’ll become the workspace administrator. This setup code can only be used once.</p>
-      <form id="bootstrap-form" class="form-stack">
-        <label>Workspace name
-          <input name="workspace_name" value="SEN GROUP 06" maxlength="80" required>
-        </label>
-        <label>Your full name
-          <input name="full_name" id="bootstrap-name" maxlength="100" autocomplete="name" required>
-        </label>
-        <label>Matric number
-          <input name="matric_number" id="bootstrap-matric" minlength="5" maxlength="30" pattern="[A-Za-z0-9][A-Za-z0-9/.-]{4,29}" autocomplete="off" autocapitalize="characters" required>
-        </label>
-        <label>One-time administrator setup code
-          <input name="setup_code" placeholder="Enter the setup code provided by the project owner" autocomplete="off" required>
-        </label>
-        <button class="button button-primary button-wide" type="submit">Create workspace <span aria-hidden="true">↗</span></button>
-      </form>
-      <form id="invite-accept-form" class="form-stack" hidden>
-        <label>Your full name
-          <input type="text" name="full_name" id="invite-full-name" maxlength="100" autocomplete="name" required>
-        </label>
-        <label>Matric number
-          <input type="text" name="matric_number" id="invite-matric-number" minlength="5" maxlength="30" pattern="[A-Za-z0-9][A-Za-z0-9/.-]{4,29}" autocomplete="off" autocapitalize="characters" required>
-        </label>
-        <button class="button button-primary button-wide" type="submit">Join SEN GROUP 06 <span aria-hidden="true">↗</span></button>
-      </form>
-      <p id="invite-accept-message" class="form-message" role="status"></p>
-      <p id="bootstrap-message" class="form-message" role="status"></p>
-      <p class="small-note">Already part of the team? Open the invitation link you received, then sign in.</p>
-    </div>
-  </section>
+
 
   <div id="app-shell" class="app-shell" hidden>
     <aside class="sidebar">
       <div class="sidebar-brand">
         <div class="brand"><span class="brand-mark">P</span><span class="brand-name">pynexus</span></div>
-        <span class="workspace-pill"><span></span> SEN GROUP 06</span>
+        <span class="workspace-pill"><span></span> YOUR PROJECTS</span>
       </div>
-      <div class="sidebar-label">WORKSPACE</div>
+      <div class="sidebar-label">YOUR PROJECTS</div>
       <nav class="main-nav" aria-label="Main navigation">
         <button class="nav-link active" data-view="overview"><span class="nav-icon">⌂</span> Overview</button>
         <button class="nav-link" data-view="board"><span class="nav-icon">▦</span> Board</button>
@@ -169,7 +132,7 @@
 
     <main class="main-content">
       <header class="topbar">
-        <div class="breadcrumb"><span>Workspace</span><span class="crumb-divider">/</span><strong id="breadcrumb-page">Overview</strong></div>
+        <div class="breadcrumb"><span>Projects</span><span class="crumb-divider">/</span><strong id="breadcrumb-page">Overview</strong></div>
         <div class="topbar-actions">
           <label class="search-box"><span>⌕</span><input id="global-search" type="search" placeholder="Search tasks..." aria-label="Search tasks"></label>
           <button id="top-new-task" class="button button-primary button-small admin-only">＋ New task</button>
@@ -188,14 +151,14 @@
             <div class="heading-date" id="today-date"></div>
           </div>
           <div class="stats-grid">
-            <article class="stat-card"><div class="stat-top"><span>All tasks</span><span class="stat-icon">▦</span></div><strong id="stat-total">0</strong><small>Across this workspace</small></article>
+            <article class="stat-card"><div class="stat-top"><span>All tasks</span><span class="stat-icon">▦</span></div><strong id="stat-total">0</strong><small>Across your projects</small></article>
             <article class="stat-card"><div class="stat-top"><span>In progress</span><span class="stat-icon stat-icon-blue">◷</span></div><strong id="stat-progress">0</strong><small>Work currently moving</small></article>
             <article class="stat-card"><div class="stat-top"><span>Completed</span><span class="stat-icon stat-icon-green">✓</span></div><strong id="stat-done">0</strong><small>Tasks marked done</small></article>
             <article class="stat-card"><div class="stat-top"><span>Overdue</span><span class="stat-icon stat-icon-amber">!</span></div><strong id="stat-overdue">0</strong><small>Needs a follow-up</small></article>
           </div>
           <div class="overview-grid">
             <section class="panel project-panel">
-              <div class="panel-heading"><div><span class="eyebrow">WORK IN MOTION</span><h2>Your projects</h2></div><button class="text-button admin-only" id="overview-new-project">＋ New project</button></div>
+              <div class="panel-heading"><div><span class="eyebrow">WORK IN MOTION</span><h2>Your projects</h2></div><button class="text-button" id="overview-new-project">＋ New project</button></div>
               <div id="overview-projects" class="project-list"></div>
             </section>
             <section class="panel activity-panel">
@@ -235,15 +198,15 @@
 
         <section id="members-view" class="page-section" hidden>
           <div class="page-heading">
-            <div><span class="eyebrow">PEOPLE MAKE THE PROJECT</span><h1>Team members</h1><p class="muted">Keep the right people in the loop.</p></div>
+            <div><span class="eyebrow">PEOPLE MAKE THE PROJECT</span><h1>Project members</h1><p class="muted">See who can access this project and invite new teammates.</p></div>
             <button id="invite-member-button" class="button button-primary admin-only">＋ Invite member</button>
           </div>
           <div class="panel members-panel">
-            <div class="panel-heading"><div><h2>Workspace access</h2><p class="muted small-copy">Admins manage access. Members can update tasks assigned to them.</p></div><span id="member-count" class="count-chip">0 people</span></div>
+            <div class="panel-heading"><div><h2>Project access</h2><p class="muted small-copy">Project admins manage access. Members can update tasks assigned to them.</p></div><span id="member-count" class="count-chip">0 people</span></div>
             <div id="members-list" class="members-list"></div>
           </div>
           <div class="panel invites-panel admin-only">
-            <div class="panel-heading"><div><h2>Pending invitations</h2><p class="muted small-copy">Invite links expire after seven days and can only be used once.</p></div></div>
+            <div class="panel-heading"><div><h2>Project invitations</h2><p class="muted small-copy">Links are reusable and stay active until you revoke them.</p></div></div>
             <div id="invites-list" class="invites-list"></div>
           </div>
         </section>
@@ -304,7 +267,7 @@
 
   <dialog id="project-dialog" class="modal">
     <form id="project-form" method="dialog">
-      <div class="modal-head"><div><span class="eyebrow">WORKSPACE</span><h2>Create a project</h2></div><button type="button" class="icon-button" data-close-dialog="project-dialog" aria-label="Close">×</button></div>
+      <div class="modal-head"><div><span class="eyebrow">NEW PROJECT</span><h2>Create a project</h2></div><button type="button" class="icon-button" data-close-dialog="project-dialog" aria-label="Close">×</button></div>
       <div class="form-stack">
         <label>Project name<input name="name" placeholder="e.g. Research and requirements" maxlength="100" required></label>
         <label>Description<textarea name="description" rows="3" placeholder="What is this project about?"></textarea></label>
@@ -318,9 +281,9 @@
   <dialog id="invite-dialog" class="modal modal-narrow">
     <form id="invite-form" method="dialog">
       <div class="modal-head"><div><span class="eyebrow">GROW THE TEAM</span><h2>Invite a member</h2></div><button type="button" class="icon-button" data-close-dialog="invite-dialog" aria-label="Close">×</button></div>
-      <p class="muted">Create a one-time invitation link. Share it with a teammate so they can create their own account.</p>
+      <p class="muted">Create a reusable link for this project. Anyone you share it with can sign up or sign in, then join. It stays active until you revoke it.</p>
       <div class="form-stack"><label>Email address <span class="optional-label">Optional</span><input type="email" name="email" placeholder="teammate@example.com"></label></div>
-      <div class="modal-actions"><button type="button" class="button button-quiet" data-close-dialog="invite-dialog">Cancel</button><button class="button button-primary" type="submit">Generate invite</button></div>
+      <div class="modal-actions"><button type="button" class="button button-quiet" data-close-dialog="invite-dialog">Cancel</button><button class="button button-primary" type="submit">Create invite link</button></div>
       <div id="invite-result" class="generated-link" hidden></div>
       <p id="invite-form-message" class="form-message"></p>
     </form>
