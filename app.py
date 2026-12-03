@@ -30,6 +30,7 @@ SUPABASE_URL = os.getenv("SUPABASE_URL", "").rstrip("/")
 SUPABASE_PUBLISHABLE_KEY = os.getenv("SUPABASE_PUBLISHABLE_KEY", "")
 SUPABASE_ANON_KEY = os.getenv("SUPABASE_ANON_KEY", "")
 SHARE_PASSWORD_PEPPER = os.getenv("SHARE_PASSWORD_PEPPER", "")
+APP_BASE_URL = os.getenv("APP_BASE_URL", "https://pynexus-iota.vercel.app").rstrip("/")
 REQUEST_TIMEOUT = 15
 
 
@@ -69,13 +70,21 @@ def decode_response(response: requests.Response):
     except ValueError:
         payload = {"message": response.text[:300]}
 
+    if not isinstance(payload, dict):
+        payload = {"message": "The upstream service returned an unexpected response."}
+
     if response.status_code >= 400:
+        code = str(payload.get("code") or "").lower()
         message = payload.get("message") or payload.get("msg") or payload.get("error_description") or payload.get("error") or "The database request failed."
         if isinstance(message, dict):
             message = message.get("message", "The request failed.")
+        normalized = str(message).lower()
+        if code == "invalid_api_key" or "invalid api key" in normalized:
+            raise ApiError("PyNexus could not authenticate with its Supabase project. The project URL and API key must belong to the same project.", 503)
+        if "invalid login credentials" in normalized or code in ("invalid_credentials", "invalid_grant"):
+            raise ApiError("The email or password is incorrect.", 401)
         raise ApiError(str(message), response.status_code)
     return payload
-
 
 def sb_request(method: str, path: str, token: str, *, payload=None, params=None, prefer=None):
     if not supabase_ready():
@@ -138,8 +147,9 @@ def security_headers(response):
                 httponly=True, secure=secure, samesite="Lax", path="/",
             )
     if getattr(g, "clear_auth_cookies", False):
-        response.delete_cookie("pynexus_access", path="/")
-        response.delete_cookie("pynexus_refresh", path="/")
+        secure = _is_secure_request()
+        response.delete_cookie("pynexus_access", path="/", secure=secure, httponly=True, samesite="Lax")
+        response.delete_cookie("pynexus_refresh", path="/", secure=secure, httponly=True, samesite="Lax")
     return response
 
 
@@ -160,10 +170,17 @@ def current_identity():
                 raise
 
     if refresh:
-        tokens = auth_request("token?grant_type=refresh_token", payload={"refresh_token": refresh})
-        if tokens.get("access_token") and tokens.get("user"):
-            g.new_auth_tokens = tokens
-            return tokens["user"], tokens["access_token"]
+        try:
+            tokens = auth_request("token?grant_type=refresh_token", payload={"refresh_token": refresh})
+            if tokens.get("access_token") and tokens.get("refresh_token") and tokens.get("user"):
+                g.new_auth_tokens = tokens
+                return tokens["user"], tokens["access_token"]
+        except ApiError as exc:
+            if exc.status not in (400, 401, 403):
+                raise
+        # Do not leave stale cookies behind after a rotated, expired or revoked
+        # refresh token; otherwise every later request can fail in a loop.
+        g.clear_auth_cookies = True
     return None, None
 
 
@@ -178,7 +195,7 @@ def current_membership(user: dict, token: str):
     rows = sb_request(
         "GET", "pynexus_members", token,
         params={
-            "select": "id,workspace_id,user_id,full_name,email,role,created_at",
+            "select": "id,workspace_id,user_id,full_name,email,matric_number,role,created_at",
             "user_id": f"eq.{user['id']}",
             "limit": "1",
         },
@@ -238,6 +255,12 @@ def safe_text(value, field: str, maximum: int, *, required=False):
         raise ApiError(f"{field} must be {maximum} characters or fewer.")
     return value
 
+def normalize_matric_number(value: Any) -> str:
+    matric = re.sub(r"\s+", "", safe_text(value, "Matric number", 30, required=True)).upper()
+    if not re.fullmatch(r"[A-Z0-9][A-Z0-9/.-]{4,29}", matric):
+        raise ApiError("Enter a valid matric number using 5–30 letters, numbers, /, . or -.")
+    return matric
+
 
 @app.errorhandler(ApiError)
 def handle_api_error(error: ApiError):
@@ -288,25 +311,31 @@ def signup():
     email = safe_text(data.get("email"), "Email", 254, required=True).lower()
     password = str(data.get("password") or "")
     full_name = safe_text(data.get("full_name"), "Full name", 100, required=True)
+    matric_number = normalize_matric_number(data.get("matric_number"))
     if len(password) < 8:
         raise ApiError("Use a password with at least 8 characters.")
     if not re.match(r"^[^\s@]+@[^\s@]+\.[^\s@]+$", email):
         raise ApiError("Enter a valid email address.")
-    result = auth_request("signup", payload={
+
+    # Pin the confirmation redirect to the live app as a fallback if the
+    # hosted Supabase setting is ever re-enabled; never fall back to localhost.
+    redirect_to = quote(APP_BASE_URL, safe="")
+    result = auth_request(f"signup?redirect_to={redirect_to}", payload={
         "email": email,
         "password": password,
-        "data": {"full_name": full_name},
+        "data": {"full_name": full_name, "matric_number": matric_number},
     })
     session = result.get("session") or result
     if session.get("access_token") and session.get("refresh_token"):
         g.new_auth_tokens = session
         return api_response({"ok": True, "signed_in": True, "message": "Your account is ready."}, 201)
-    return api_response({
-        "ok": True,
-        "signed_in": False,
-        "confirmation_required": True,
-        "message": "Check your email for the verification link, then return here and sign in.",
-    }, 201)
+
+    # Never show a false success state. PyNexus expects an immediate session;
+    # a user object without tokens means Supabase still requires confirmation.
+    raise ApiError(
+        "Supabase is still asking for email confirmation. Turn off Confirm email in the PyNexus Supabase Auth provider settings, then try again.",
+        503,
+    )
 
 
 @app.post("/api/auth/login")
@@ -343,7 +372,12 @@ def me():
         return api_response({
             "authenticated": True,
             "needs_workspace": True,
-            "user": {"id": user.get("id"), "email": user.get("email"), "full_name": (user.get("user_metadata") or {}).get("full_name", "")},
+            "user": {
+                "id": user.get("id"),
+                "email": user.get("email"),
+                "full_name": (user.get("user_metadata") or {}).get("full_name", ""),
+                "matric_number": (user.get("user_metadata") or {}).get("matric_number", ""),
+            },
         })
     workspace_rows = sb_request(
         "GET", "pynexus_workspaces", token,
@@ -364,12 +398,14 @@ def bootstrap():
     data = json_body()
     workspace_name = safe_text(data.get("workspace_name") or "SEN GROUP 06", "Workspace name", 80, required=True)
     full_name = safe_text(data.get("full_name"), "Full name", 100, required=True)
+    matric_number = normalize_matric_number(data.get("matric_number"))
     code = safe_text(data.get("setup_code"), "Setup code", 100, required=True)
     result = sb_request(
         "POST", "rpc/pynexus_bootstrap_workspace", token,
         payload={
             "p_workspace_name": workspace_name,
             "p_admin_name": full_name,
+            "p_admin_matric_number": matric_number,
             "p_code_hash": hash_token(code),
         },
     )
@@ -382,9 +418,14 @@ def accept_invite():
     data = json_body()
     invite = safe_text(data.get("invite_token"), "Invite link", 200, required=True)
     full_name = safe_text(data.get("full_name"), "Full name", 100, required=True)
+    matric_number = normalize_matric_number(data.get("matric_number"))
     result = sb_request(
         "POST", "rpc/pynexus_accept_invite", token,
-        payload={"p_token_hash": hash_token(invite), "p_full_name": full_name},
+        payload={
+            "p_token_hash": hash_token(invite),
+            "p_full_name": full_name,
+            "p_matric_number": matric_number,
+        },
     )
     return api_response({"ok": True, "membership": result})
 
@@ -455,7 +496,7 @@ def list_members():
     rows = sb_request(
         "GET", "pynexus_members", token,
         params={
-            "select": "id,user_id,full_name,email,role,created_at",
+            "select": "id,user_id,full_name,email,matric_number,role,created_at",
             "workspace_id": f"eq.{member['workspace_id']}",
             "order": "created_at.asc",
         },
