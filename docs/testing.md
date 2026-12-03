@@ -49,7 +49,7 @@ The Python test suite uses Flask's test client and mocked upstream HTTP response
 
 ## 4. Live database verification
 
-The separate Supabase project was created for PyNexus (project reference xnhkdlxotnpzjdrffcfb, eu-west-1). The initial SQL migration applied successfully.
+The separate Supabase project was created for PyNexus (project reference xnhkdlxotnpzjdrffcfb, eu-west-1). The initial SQL migration applied successfully. The production Vercel deployment using the dedicated project settings is READY (deployment dpl_RfEtSycKKuVttxRPeXPmKTPLjxr4).
 
 | Check | Result |
 |---|---|
@@ -72,9 +72,9 @@ The security advisor reports four SECURITY DEFINER RPC functions in the public A
 | Table/RLS inspection | PASS | Nine tables listed; every table reported rls_enabled=true. |
 | Bootstrap configuration | PASS | Live system-config row reports setup_ready=true. |
 | Vercel environment settings | PASS | URL, publishable key and anon key replaced with credentials from the dedicated PyNexus project across production, preview and development. |
-| Python unit/route suite | Pending | Run by the GitHub Actions workflow after this test-suite update. |
-| Python compile check | Pending | Run by GitHub Actions. |
-| Browser JavaScript syntax check | Pending | Run by GitHub Actions. |
+| Python unit/route suite | PASS — 23 tests | GitHub Actions run #10 (47003959512); all 23 unittest cases passed. |
+| Python compile check | PASS | GitHub Actions: python -m compileall -q app.py. |
+| Browser JavaScript syntax check | PASS | GitHub Actions: node --check static/app.js. |
 
 ### Manual/integration acceptance still required
 
@@ -90,6 +90,8 @@ These tests need real accounts or a human browser session and must not be marked
 | Task lifecycle and board persistence | Pending | Create, assign, update, move and delete tasks. |
 | Share password, lockout, expiry and revocation | Pending | Validate real public share requests. |
 | Responsive visual acceptance | Pending | Manual review at desktop and narrow mobile widths. |
+
+GitHub Actions run #10 (47003959512) completed successfully on 3 December 2026. Dependency installation, Python compilation, JavaScript syntax validation and the complete 23-test Python suite all passed. The tests mock upstream Supabase HTTP responses; they verify the request contract but are not a live mailbox or multi-user Supabase integration test.
 
 ## 6. Security test checklist
 
