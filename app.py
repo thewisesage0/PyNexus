@@ -206,13 +206,13 @@ def require_context():
     user, token = require_identity()
     member = current_membership(user, token)
     if not member:
-        raise ApiError("Your account is not part of a PyNexus workspace yet.", 403)
+        raise ApiError("Your PyNexus account profile could not be loaded. Please sign in again.", 403)
     return user, token, member
 
 
 def require_admin(user: dict, token: str, member: dict):
     if member.get("role") != "admin":
-        raise ApiError("Only a workspace admin can do that.", 403)
+        raise ApiError("Only a project administrator can do that.", 403)
 
 
 def require_project_access(user: dict, token: str, project_id: str, *, admin=False):
