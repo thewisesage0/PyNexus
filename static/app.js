@@ -125,7 +125,7 @@
     $("#auth-switch-copy").textContent = signup ? "Already have an account?" : "New to PyNexus?";
     $("#auth-switch").textContent = signup ? "Sign in" : "Create an account";
     $("#auth-heading").innerHTML = signup
-      ? '<span class="eyebrow">YOUR TEAM STARTS HERE</span><h2>Claim your place.</h2><p class="muted">Create your PyNexus identity. No email verification step.</p>'
+      ? '<span class="eyebrow">YOUR TEAM STARTS HERE</span><h2>Claim your place.</h2><p class="muted">Create your PyNexus identity and get straight into your team's workspace.</p>'
       : '<span class="eyebrow">GOOD TO SEE YOU AGAIN</span><h2>Welcome back.</h2><p class="muted">Sign in and get straight back to the work.</p>';
     setMessage("#auth-message", "");
   }
