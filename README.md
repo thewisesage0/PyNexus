@@ -4,6 +4,9 @@
 
 > Software Engineering project · SEN GROUP 06 · Python + Flask
 
+**Live app:** https://pynexus-iota.vercel.app  
+**Source:** https://github.com/thewisesage0/PyNexus
+
 ## What it includes
 
 - Email/password accounts with a first-admin setup flow and invite-only team joining.
@@ -60,6 +63,10 @@ python app.py
 Open http://127.0.0.1:5000.
 
 ## Documentation
+
+- [Database migration](migrations/001_pynexus_schema.sql)
+- [Automated smoke tests](tests/test_app.py)
+- [GitHub Actions checks](.github/workflows/ci.yml)
 
 - [Software architecture and development model](docs/architecture.md)
 - [Use-case and data-flow diagrams](docs/use-case-and-dfd.md)
