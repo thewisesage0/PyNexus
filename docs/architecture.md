@@ -37,10 +37,11 @@ Student project groups often coordinate tasks through disconnected chat messages
 | FR-14 | An administrator can add an optional password and expiry to a share link. |
 | FR-15 | An administrator can revoke an invitation or share link. |
 | FR-16 | The dashboard displays task totals, work in progress, completed work, overdue work and recent activity. |
+| FR-17 | A registering student supplies a matric number; the application normalises it and the database enforces a unique matric number within the workspace. |
 
 ### 3.2 Non-functional requirements
 
-- **Security:** passwords are handled by Supabase Auth; the app uses the visitor's authenticated JWT for database requests; RLS protects every PyNexus table.
+- **Security:** passwords are handled by Supabase Auth; the app uses the visitor's authenticated JWT for database requests; RLS protects every PyNexus table. The current low-friction onboarding design disables email confirmation, so email ownership is not verified.
 - **Least privilege:** the application does not use a service-role key. An authenticated member cannot directly edit another member's tasks.
 - **Privacy:** shared pages expose only the selected project's name, description and task fields needed for the read-only view.
 - **Usability:** the interface uses plain labels, consistent spacing, responsive layouts, feedback messages and familiar Kanban concepts.
@@ -69,7 +70,7 @@ PyNexus uses a layered, MVC-inspired structure:
 
 1. **Presentation layer — View:** HTML templates, CSS and browser JavaScript render authentication, onboarding, dashboard, Kanban, members and share pages.
 2. **Application layer — Controller:** Flask routes validate input, manage the authenticated session cookie and coordinate each use case.
-3. **Data and identity layer — Model/service:** Supabase Auth manages identity; Postgres stores workspaces, members, projects, tasks, invitations, share links and activity.
+3. **Data and identity layer — Model/service:** Supabase Auth manages identity; Postgres stores workspaces, member profiles (including matric number), projects, tasks, invitations, share links and activity.
 4. **Security layer:** Supabase Row Level Security, checked database functions, random invite/share tokens, password hashing and Vercel environment secrets enforce access boundaries.
 
 ### Component diagram
@@ -116,7 +117,7 @@ flowchart TB
 | Create/revoke project share links | — | — | ✓ |
 | View a valid shared project | ✓ | ✓ | ✓ |
 
-An administrator is a workspace role, not a user-supplied sign-up field. The first administrator is created by a one-time server-provisioned setup code. Later users enter the workspace through an administrator-generated invitation.
+An administrator is a workspace role, not a user-supplied sign-up field. The first administrator is created by a one-time server-provisioned setup code. Later users enter the workspace through an administrator-generated invitation. Every user must provide a matric number (5–30 uppercase letters, numbers, slash, dot or hyphen); duplicate matric numbers are rejected within the workspace. The app validates format and uniqueness but does not validate the matric number against a university registry.
 
 ## 7. Deployment and database configuration
 
@@ -139,10 +140,11 @@ Required configuration:
 | SUPABASE_URL | Dedicated PyNexus project endpoint |
 | SUPABASE_PUBLISHABLE_KEY | Public project key sent in the apikey header for Auth and authenticated Data API calls |
 | SUPABASE_ANON_KEY | Legacy anon JWT used only by the public read-only share RPC |
+| APP_BASE_URL | Canonical production origin used as the Auth redirect target; prevents fallback to localhost |
 | FLASK_SECRET_KEY | Flask application secret |
 | SHARE_PASSWORD_PEPPER | Server-side HMAC pepper for share passwords |
 
-No service-role or database-owner key is used by the application. Production, preview and development variables are configured in Vercel for the dedicated database.
+No service-role or database-owner key is used by the application. Production, preview and development variables are configured in Vercel for the dedicated database. Supabase Email provider **Confirm email** must be off to return a session immediately after signup. The app also sends APP_BASE_URL as an explicit redirect fallback, so a later confirmation-email link cannot fall back to localhost.
 
 ## 8. Design decisions
 
@@ -156,4 +158,4 @@ No service-role or database-owner key is used by the application. Production, pr
 
 This release is a single SEN GROUP 06 workspace with multiple projects. It does not include file attachments, real-time push notifications, multi-workspace switching, direct messages or a mobile native app.
 
-Automated unit/route tests cover Flask rendering, configuration health, request headers, signup/login request contracts, cookie flags, validation, error handling, token hashing and share-password hashing. Live mailbox confirmation, multi-user role/permission tests and manual responsive acceptance must still be completed with the group's real test accounts before treating those workflows as fully accepted.
+Automated tests cover Flask rendering, configuration health, request headers, signup/login contracts, matric validation, cookie flags, access-token refresh and refresh-token invalidation, upstream error handling, token hashing and share-password hashing. The current signup design intentionally does not verify email ownership; real signup, bootstrap, multi-user role/permission tests and manual responsive acceptance remain required before full acceptance.
