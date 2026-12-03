@@ -125,8 +125,8 @@
     $("#auth-switch-copy").textContent = signup ? "Already have an account?" : "New to PyNexus?";
     $("#auth-switch").textContent = signup ? "Sign in" : "Create an account";
     $("#auth-heading").innerHTML = signup
-      ? '<span class="eyebrow">GET YOUR TEAM MOVING</span><h2>Create your account</h2><p class="muted">Set up your profile to join the workspace.</p>'
-      : '<span class="eyebrow">WELCOME BACK</span><h2>Sign in to your workspace</h2><p class="muted">Pick up where your team left off.</p>';
+      ? '<span class="eyebrow">YOUR TEAM STARTS HERE</span><h2>Claim your place.</h2><p class="muted">Create your PyNexus identity. No email verification step.</p>'
+      : '<span class="eyebrow">GOOD TO SEE YOU AGAIN</span><h2>Welcome back.</h2><p class="muted">Sign in and get straight back to the work.</p>';
     setMessage("#auth-message", "");
   }
 
@@ -134,24 +134,31 @@
     const pendingInvite = localStorage.getItem("pynexus_pending_invite");
     try {
       let me = await api("/api/me");
-      if (me.needs_workspace && pendingInvite) {
-        const name = me.user.full_name || localStorage.getItem("pynexus_full_name") || "";
-        if (name) {
-          await api("/api/invites/accept", { method: "POST", body: { invite_token: pendingInvite, full_name: name } });
-          localStorage.removeItem("pynexus_pending_invite");
-          me = await api("/api/me");
-        }
+      const profileName = me.user?.full_name || localStorage.getItem("pynexus_full_name") || "";
+      const profileMatric = me.user?.matric_number || localStorage.getItem("pynexus_matric_number") || "";
+
+      if (me.needs_workspace && pendingInvite && profileName && profileMatric) {
+        await api("/api/invites/accept", {
+          method: "POST",
+          body: { invite_token: pendingInvite, full_name: profileName, matric_number: profileMatric }
+        });
+        localStorage.removeItem("pynexus_pending_invite");
+        me = await api("/api/me");
       }
+
       if (me.needs_workspace) {
         state.user = me.user;
-        $("#bootstrap-name").value = me.user.full_name || localStorage.getItem("pynexus_full_name") || "";
+        $("#bootstrap-name").value = profileName;
+        $("#bootstrap-matric").value = profileMatric;
+        $("#invite-full-name").value = profileName;
+        $("#invite-matric-number").value = profileMatric;
         const hasInvite = Boolean(localStorage.getItem("pynexus_pending_invite"));
         $("#bootstrap-form").hidden = hasInvite;
         $("#invite-accept-form").hidden = !hasInvite;
-        $("#onboarding-title").textContent = hasInvite ? "Join your team." : "Let’s set up your team.";
+        $("#onboarding-title").textContent = hasInvite ? "Join your team." : "Set up your team.";
         $("#onboarding-copy").textContent = hasInvite
-          ? "Your invitation is ready. Confirm your name to join SEN GROUP 06."
-          : "You’re the first person here, so you’ll become the workspace administrator. This setup code can only be used once.";
+          ? "Your invitation is ready. Confirm your name and matric number to join SEN GROUP 06."
+          : "You’re the first person here, so you’ll become the workspace administrator. Your matric number helps the team identify members.";
         showScreen("onboarding");
         return;
       }
@@ -164,6 +171,7 @@
       setMessage("#auth-message", error.message);
     }
   }
+
 
   async function loadWorkspace() {
     showScreen("app");
@@ -380,7 +388,7 @@
     $("#members-list").innerHTML = state.members.length ? state.members.map((member) => {
       const isSelf = member.user_id === state.user.id;
       return '<div class="member-row"><span class="member-avatar">' + escapeHtml(initials(member.full_name)) + '</span>' +
-        '<div class="member-main"><strong>' + escapeHtml(member.full_name) + (isSelf ? ' <span class="muted">(you)</span>' : '') + '</strong><small>' + escapeHtml(member.email) + '</small></div>' +
+        '<div class="member-main"><strong>' + escapeHtml(member.full_name) + (isSelf ? ' <span class="muted">(you)</span>' : '') + '</strong><small>' + escapeHtml(member.email) + ' · ' + escapeHtml(member.matric_number || "No matric number") + '</small></div>' +
         (isAdmin() ? '<div class="member-controls"><select data-member-role="' + escapeHtml(member.user_id) + '" aria-label="Role for ' + escapeHtml(member.full_name) + '"' + (isSelf ? ' disabled' : '') + '><option value="member"' + (member.role === "member" ? " selected" : "") + '>Member</option><option value="admin"' + (member.role === "admin" ? " selected" : "") + '>Admin</option></select>' +
           (!isSelf ? '<button class="danger-button" data-remove-member="' + escapeHtml(member.user_id) + '">Remove</button>' : '') + '</div>' :
           '<span class="role-chip">' + escapeHtml(member.role) + '</span>') +
@@ -545,13 +553,12 @@
       const values = Object.fromEntries(new FormData(form));
       setBusy(form, true, "Creating account…");
       try {
+        values.matric_number = String(values.matric_number || "").trim().toUpperCase();
         localStorage.setItem("pynexus_full_name", values.full_name);
-        const result = await api("/api/auth/signup", { method: "POST", body: values });
-        if (!result.signed_in) {
-          setMessage("#auth-message", result.message, "success");
-        } else {
-          await handleAuthenticated();
-        }
+        localStorage.setItem("pynexus_matric_number", values.matric_number);
+        await api("/api/auth/signup", { method: "POST", body: values });
+        setMessage("#auth-message", "");
+        await handleAuthenticated();
       } catch (error) { setMessage("#auth-message", error.message); }
       finally { setBusy(form, false); }
     });
@@ -559,6 +566,9 @@
       event.preventDefault();
       const form = event.currentTarget;
       const values = Object.fromEntries(new FormData(form));
+      values.matric_number = String(values.matric_number || "").trim().toUpperCase();
+      localStorage.setItem("pynexus_full_name", values.full_name);
+      localStorage.setItem("pynexus_matric_number", values.matric_number);
       setBusy(form, true, "Creating workspace…");
       try {
         await api("/api/bootstrap", { method: "POST", body: values });
@@ -571,11 +581,20 @@
       event.preventDefault();
       const form = event.currentTarget;
       const fullName = form.elements.full_name.value.trim();
+      const matricNumber = form.elements.matric_number.value.trim().toUpperCase();
       setBusy(form, true, "Joining workspace…");
       try {
-        await api("/api/invites/accept", { method: "POST", body: { invite_token: localStorage.getItem("pynexus_pending_invite"), full_name: fullName } });
+        await api("/api/invites/accept", {
+          method: "POST",
+          body: {
+            invite_token: localStorage.getItem("pynexus_pending_invite"),
+            full_name: fullName,
+            matric_number: matricNumber
+          }
+        });
         localStorage.removeItem("pynexus_pending_invite");
         localStorage.setItem("pynexus_full_name", fullName);
+        localStorage.setItem("pynexus_matric_number", matricNumber);
         toast("You joined SEN GROUP 06.");
         await handleAuthenticated();
       } catch (error) { setMessage("#invite-accept-message", error.message); }
