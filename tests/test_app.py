@@ -47,11 +47,14 @@ class PyNexusSmokeTests(unittest.TestCase):
         self.assertIn(b'name="matric_number"', response.data)
         self.assertIn(b"Give good work", response.data)
 
-    def test_invite_route_renders(self):
+    def test_invite_route_renders_account_auth_without_workspace_setup(self):
         response = self.client.get("/join/sample-token")
         self.assertEqual(response.status_code, 200)
         self.assertIn(b"inviteToken", response.data)
-        self.assertIn(b"invite-matric-number", response.data)
+        self.assertIn(b'name="email"', response.data)
+        self.assertIn(b'id="signup-form"', response.data)
+        self.assertNotIn(b"setup_code", response.data)
+        self.assertNotIn(b"onboarding-screen", response.data)
 
     def test_share_shell_renders(self):
         response = self.client.get("/s/sample-token")
@@ -262,6 +265,104 @@ class PyNexusSmokeTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 401)
         self.assertEqual(response.get_json()["error"], "The email or password is incorrect.")
+
+
+    def test_me_returns_account_without_workspace_setup_gate(self):
+        profile = {
+            "id": "member-1",
+            "workspace_id": "workspace-1",
+            "user_id": "user-1",
+            "full_name": "Test User",
+            "email": "test@example.com",
+            "matric_number": "2023/1/01234",
+            "role": "member",
+        }
+
+        def route_request(method, url, **kwargs):
+            if url.endswith("/auth/v1/user"):
+                return mocked_response({
+                    "id": "user-1", "email": "test@example.com",
+                    "user_metadata": {"full_name": "Test User"},
+                })
+            if "/rest/v1/pynexus_members" in url:
+                return mocked_response([profile])
+            raise AssertionError(f"Unexpected Supabase request: {method} {url}")
+
+        with self.configured_supabase(), patch("app.requests.request", side_effect=route_request):
+            self.client.set_cookie("pynexus_access", "valid-access")
+            response = self.client.get("/api/me")
+
+        self.assertEqual(response.status_code, 200)
+        body = response.get_json()
+        self.assertTrue(body["authenticated"])
+        self.assertFalse(body["needs_workspace"])
+        self.assertEqual(body["user"]["id"], "user-1")
+        self.assertEqual(body["member"]["workspace_id"], "workspace-1")
+
+    def test_invite_accept_uses_authenticated_account_and_token_only(self):
+        membership = {"ok": True, "project_id": "project-1"}
+        with self.configured_supabase(), patch.object(
+            server, "current_identity", return_value=({"id": "user-1"}, "user.jwt")
+        ), patch.object(server, "sb_request", return_value=membership) as upstream:
+            response = self.client.post(
+                "/api/invites/accept",
+                json={"invite_token": "raw-invite-token"},
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()["ok"])
+        args, kwargs = upstream.call_args
+        self.assertEqual(args[:3], ("POST", "rpc/pynexus_accept_invite", "user.jwt"))
+        self.assertEqual(
+            kwargs["payload"],
+            {"p_token_hash": hashlib.sha256(b"raw-invite-token").hexdigest()},
+        )
+
+    def test_project_invites_have_no_expiry_and_are_project_scoped(self):
+        user = {"id": "user-1", "email": "owner@example.com"}
+        profile = {
+            "id": "member-1", "workspace_id": "workspace-1", "user_id": "user-1",
+            "full_name": "Project Owner", "email": "owner@example.com",
+            "matric_number": "2023/1/01234", "role": "member",
+        }
+        project = {"id": "project-1", "workspace_id": "workspace-1", "name": "PyNexus"}
+        invite = {
+            "id": "invite-1", "project_id": "project-1", "workspace_id": "workspace-1",
+            "expires_at": None, "accepted_at": None, "revoked_at": None,
+        }
+        calls = []
+
+        def fake_sb(method, path, token, **kwargs):
+            calls.append((method, path, kwargs))
+            if path == "pynexus_members":
+                return [profile]
+            if path == "pynexus_projects":
+                return [project]
+            if path == "pynexus_project_members":
+                return [{"project_id": "project-1", "user_id": "user-1", "role": "admin"}]
+            if path == "pynexus_invites":
+                return [invite]
+            raise AssertionError(f"Unexpected database request: {method} {path}")
+
+        with self.configured_supabase(), patch.object(
+            server, "current_identity", return_value=(user, "user.jwt")
+        ), patch.object(server, "sb_request", side_effect=fake_sb), patch.object(
+            server, "APP_BASE_URL", "https://pynexus-iota.vercel.app"
+        ):
+            response = self.client.post(
+                "/api/invites",
+                json={"project_id": "project-1"},
+            )
+
+        self.assertEqual(response.status_code, 201)
+        body = response.get_json()
+        self.assertEqual(body["invite"]["expires_at"], None)
+        self.assertFalse(body["expires"])
+        self.assertTrue(body["invite_url"].startswith("https://pynexus-iota.vercel.app/join/"))
+        insert = [call for call in calls if call[1] == "pynexus_invites"][0]
+        self.assertEqual(insert[2]["payload"]["project_id"], "project-1")
+        self.assertIsNone(insert[2]["payload"]["expires_at"])
+
 
     def test_invalid_project_key_error_is_explained_without_leaking_credentials(self):
         with self.configured_supabase(), patch(
