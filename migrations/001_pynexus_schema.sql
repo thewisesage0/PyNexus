@@ -133,21 +133,25 @@ create trigger pynexus_tasks_updated_at before update on public.pynexus_tasks
 for each row execute function public.pynexus_set_updated_at();
 
 -- These narrow SECURITY DEFINER helpers avoid recursive membership-table RLS.
-create or replace function public.pynexus_current_role(p_workspace_id uuid)
+create schema if not exists pynexus_private;
+revoke all on schema pynexus_private from public,anon;
+grant usage on schema pynexus_private to authenticated;
+
+create or replace function pynexus_private.current_role(p_workspace_id uuid)
 returns text language sql stable security definer set search_path=public,pg_temp as $$
  select m.role from public.pynexus_members m
  where m.workspace_id=p_workspace_id and m.user_id=auth.uid() limit 1
 $$;
-create or replace function public.pynexus_is_member(p_workspace_id uuid)
+create or replace function pynexus_private.is_member(p_workspace_id uuid)
 returns boolean language sql stable security definer set search_path=public,pg_temp as $$
  select auth.uid() is not null and exists(
   select 1 from public.pynexus_members m
   where m.workspace_id=p_workspace_id and m.user_id=auth.uid()
  )
 $$;
-create or replace function public.pynexus_is_admin(p_workspace_id uuid)
+create or replace function pynexus_private.is_admin(p_workspace_id uuid)
 returns boolean language sql stable security definer set search_path=public,pg_temp as $$
- select public.pynexus_current_role(p_workspace_id)='admin'
+ select pynexus_private.current_role(p_workspace_id)='admin'
 $$;
 
 create or replace function public.pynexus_bootstrap_workspace(
@@ -217,7 +221,7 @@ begin
  if auth.uid() is null then raise exception 'Authentication required'; end if;
  select * into v_task from public.pynexus_tasks where id=p_task_id for update;
  if v_task.id is null then raise exception 'Task not found'; end if;
- v_role:=public.pynexus_current_role(v_task.workspace_id);
+ v_role:=pynexus_private.current_role(v_task.workspace_id);
  if v_role is null then raise exception 'You are not a workspace member'; end if;
  if v_role<>'admin' then
   if v_task.assignee_id is distinct from auth.uid() then raise exception 'Only the assignee or an admin can update this task'; end if;
@@ -322,37 +326,37 @@ for all to anon,authenticated using(false) with check(false);
 
 drop policy if exists pynexus_workspaces_read on public.pynexus_workspaces;
 create policy pynexus_workspaces_read on public.pynexus_workspaces for select to authenticated
- using(public.pynexus_is_member(id));
+ using(pynexus_private.is_member(id));
 
 drop policy if exists pynexus_members_read on public.pynexus_members;
 create policy pynexus_members_read on public.pynexus_members for select to authenticated
- using(user_id=(select auth.uid()) or public.pynexus_is_member(workspace_id));
+ using(user_id=(select auth.uid()) or pynexus_private.is_member(workspace_id));
 drop policy if exists pynexus_members_admin_update on public.pynexus_members;
 create policy pynexus_members_admin_update on public.pynexus_members for update to authenticated
- using(public.pynexus_is_admin(workspace_id)) with check(public.pynexus_is_admin(workspace_id));
+ using(pynexus_private.is_admin(workspace_id)) with check(pynexus_private.is_admin(workspace_id));
 drop policy if exists pynexus_members_admin_delete on public.pynexus_members;
 create policy pynexus_members_admin_delete on public.pynexus_members for delete to authenticated
- using(public.pynexus_is_admin(workspace_id));
+ using(pynexus_private.is_admin(workspace_id));
 
 drop policy if exists pynexus_projects_read on public.pynexus_projects;
 create policy pynexus_projects_read on public.pynexus_projects for select to authenticated
- using(public.pynexus_is_member(workspace_id));
+ using(pynexus_private.is_member(workspace_id));
 drop policy if exists pynexus_projects_admin_insert on public.pynexus_projects;
 create policy pynexus_projects_admin_insert on public.pynexus_projects for insert to authenticated
- with check(public.pynexus_is_admin(workspace_id) and created_by=(select auth.uid()));
+ with check(pynexus_private.is_admin(workspace_id) and created_by=(select auth.uid()));
 drop policy if exists pynexus_projects_admin_update on public.pynexus_projects;
 create policy pynexus_projects_admin_update on public.pynexus_projects for update to authenticated
- using(public.pynexus_is_admin(workspace_id)) with check(public.pynexus_is_admin(workspace_id));
+ using(pynexus_private.is_admin(workspace_id)) with check(pynexus_private.is_admin(workspace_id));
 drop policy if exists pynexus_projects_admin_delete on public.pynexus_projects;
 create policy pynexus_projects_admin_delete on public.pynexus_projects for delete to authenticated
- using(public.pynexus_is_admin(workspace_id));
+ using(pynexus_private.is_admin(workspace_id));
 
 drop policy if exists pynexus_tasks_read on public.pynexus_tasks;
 create policy pynexus_tasks_read on public.pynexus_tasks for select to authenticated
- using(public.pynexus_is_member(workspace_id));
+ using(pynexus_private.is_member(workspace_id));
 drop policy if exists pynexus_tasks_admin_insert on public.pynexus_tasks;
 create policy pynexus_tasks_admin_insert on public.pynexus_tasks for insert to authenticated
- with check(public.pynexus_is_admin(pynexus_tasks.workspace_id)
+ with check(pynexus_private.is_admin(pynexus_tasks.workspace_id)
  and pynexus_tasks.created_by=(select auth.uid())
  and exists(select 1 from public.pynexus_projects p where p.id=pynexus_tasks.project_id
   and p.workspace_id=pynexus_tasks.workspace_id)
@@ -360,40 +364,41 @@ create policy pynexus_tasks_admin_insert on public.pynexus_tasks for insert to a
   where m.workspace_id=pynexus_tasks.workspace_id and m.user_id=pynexus_tasks.assignee_id)));
 drop policy if exists pynexus_tasks_admin_delete on public.pynexus_tasks;
 create policy pynexus_tasks_admin_delete on public.pynexus_tasks for delete to authenticated
- using(public.pynexus_is_admin(workspace_id));
+ using(pynexus_private.is_admin(workspace_id));
 
 drop policy if exists pynexus_invites_admin_read on public.pynexus_invites;
 create policy pynexus_invites_admin_read on public.pynexus_invites for select to authenticated
- using(public.pynexus_is_admin(workspace_id));
+ using(pynexus_private.is_admin(workspace_id));
 drop policy if exists pynexus_invites_admin_insert on public.pynexus_invites;
 create policy pynexus_invites_admin_insert on public.pynexus_invites for insert to authenticated
- with check(public.pynexus_is_admin(workspace_id) and created_by=(select auth.uid()));
+ with check(pynexus_private.is_admin(workspace_id) and created_by=(select auth.uid()));
 drop policy if exists pynexus_invites_admin_update on public.pynexus_invites;
 create policy pynexus_invites_admin_update on public.pynexus_invites for update to authenticated
- using(public.pynexus_is_admin(workspace_id)) with check(public.pynexus_is_admin(workspace_id));
+ using(pynexus_private.is_admin(workspace_id)) with check(pynexus_private.is_admin(workspace_id));
 
 drop policy if exists pynexus_share_admin_read on public.pynexus_share_links;
 create policy pynexus_share_admin_read on public.pynexus_share_links for select to authenticated
- using(public.pynexus_is_admin(workspace_id));
+ using(pynexus_private.is_admin(workspace_id));
 drop policy if exists pynexus_share_admin_insert on public.pynexus_share_links;
 create policy pynexus_share_admin_insert on public.pynexus_share_links for insert to authenticated
- with check(public.pynexus_is_admin(pynexus_share_links.workspace_id)
+ with check(pynexus_private.is_admin(pynexus_share_links.workspace_id)
  and pynexus_share_links.created_by=(select auth.uid())
  and exists(select 1 from public.pynexus_projects p where p.id=pynexus_share_links.project_id
   and p.workspace_id=pynexus_share_links.workspace_id));
 drop policy if exists pynexus_share_admin_update on public.pynexus_share_links;
 create policy pynexus_share_admin_update on public.pynexus_share_links for update to authenticated
- using(public.pynexus_is_admin(workspace_id)) with check(public.pynexus_is_admin(workspace_id));
+ using(pynexus_private.is_admin(workspace_id)) with check(pynexus_private.is_admin(workspace_id));
 
 drop policy if exists pynexus_activity_read on public.pynexus_activity;
 create policy pynexus_activity_read on public.pynexus_activity for select to authenticated
- using(public.pynexus_is_member(workspace_id));
+ using(pynexus_private.is_member(workspace_id));
 drop policy if exists pynexus_activity_insert on public.pynexus_activity;
 create policy pynexus_activity_insert on public.pynexus_activity for insert to authenticated
- with check(public.pynexus_is_member(workspace_id) and actor_id=(select auth.uid()));
+ with check(pynexus_private.is_member(workspace_id) and actor_id=(select auth.uid()));
 
 -- Least-privilege grants.
 grant usage on schema public to anon,authenticated;
+grant usage on schema pynexus_private to authenticated;
 grant select on public.pynexus_workspaces,public.pynexus_members,public.pynexus_projects,
  public.pynexus_tasks,public.pynexus_invites,public.pynexus_share_links,public.pynexus_activity
  to authenticated;
@@ -406,12 +411,12 @@ grant insert on public.pynexus_activity to authenticated;
 revoke all on public.pynexus_system_config from anon,authenticated;
 revoke all on public.pynexus_share_attempts from anon,authenticated;
 
-revoke all on function public.pynexus_current_role(uuid) from public,anon;
-revoke all on function public.pynexus_is_member(uuid) from public,anon;
-revoke all on function public.pynexus_is_admin(uuid) from public,anon;
-grant execute on function public.pynexus_current_role(uuid) to authenticated;
-grant execute on function public.pynexus_is_member(uuid) to authenticated;
-grant execute on function public.pynexus_is_admin(uuid) to authenticated;
+revoke all on function pynexus_private.current_role(uuid) from public,anon;
+revoke all on function pynexus_private.is_member(uuid) from public,anon;
+revoke all on function pynexus_private.is_admin(uuid) from public,anon;
+grant execute on function pynexus_private.current_role(uuid) to authenticated;
+grant execute on function pynexus_private.is_member(uuid) to authenticated;
+grant execute on function pynexus_private.is_admin(uuid) to authenticated;
 
 revoke all on function public.pynexus_bootstrap_workspace(text,text,text) from public,anon;
 grant execute on function public.pynexus_bootstrap_workspace(text,text,text) to authenticated;
