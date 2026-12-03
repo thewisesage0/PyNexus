@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f7faf7">
-  <meta name="description" content="PyNexus — a shared project workspace for SEN GROUP 06.">
+  <meta name="theme-color" content="#f3f4ef">
+  <meta name="description" content="PyNexus — the shared operating space for SEN GROUP 06.">
   <title>PyNexus · SEN GROUP 06</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -23,33 +23,53 @@
 
   <section id="auth-screen" class="auth-shell">
     <aside class="auth-aside">
-      <div class="brand brand-light">
-        <span class="brand-mark">P</span>
-        <span class="brand-name">pynexus</span>
+      <div class="auth-aside-top">
+        <div class="brand brand-light">
+          <span class="brand-mark">P</span>
+          <span class="brand-name">pynexus</span>
+        </div>
+        <span class="auth-edition">SEN GROUP 06 <i></i> 2026</span>
       </div>
+
       <div class="auth-aside-copy">
-        <span class="eyebrow eyebrow-light">SEN GROUP 06 · SOFTWARE ENGINEERING</span>
-        <h1>Make the work<br>move forward.</h1>
-        <p>A clear space for your team to plan, own and deliver work together.</p>
+        <span class="eyebrow eyebrow-light">A BETTER WAY TO BUILD TOGETHER</span>
+        <h1>Give good work<br>somewhere<br><em>to happen.</em></h1>
+        <p>One shared space for the people, plans and details that move your project forward.</p>
       </div>
+
+      <div class="auth-art" aria-hidden="true">
+        <div class="auth-art-grid"></div>
+        <div class="auth-art-ring auth-art-ring-one"></div>
+        <div class="auth-art-ring auth-art-ring-two"></div>
+        <div class="auth-art-core">P<span>06</span></div>
+        <div class="auth-art-note auth-art-note-top"><small>THE TEAM SPACE</small><strong>Clarity, by design.</strong></div>
+        <div class="auth-art-note auth-art-note-bottom"><span>01 / 04</span><strong>Plan → Make → Deliver</strong></div>
+      </div>
+
       <div class="auth-aside-foot">
         <span class="status-dot"></span>
-        <span>One team. One shared direction.</span>
+        <span>Built for the people behind the progress.</span>
+        <span class="auth-foot-index">PN / 001</span>
       </div>
     </aside>
+
     <main class="auth-main">
       <div class="auth-mobile-brand brand">
         <span class="brand-mark">P</span><span class="brand-name">pynexus</span>
       </div>
       <div class="auth-card">
+        <div class="auth-topline">
+          <span>THE SEN GROUP 06 WORKSPACE</span>
+          <span class="auth-online"><i></i> READY WHEN YOU ARE</span>
+        </div>
         <div id="auth-heading">
-          <span class="eyebrow">WELCOME BACK</span>
-          <h2>Sign in to your workspace</h2>
-          <p class="muted">Pick up where your team left off.</p>
+          <span class="eyebrow">GOOD TO SEE YOU AGAIN</span>
+          <h2>Welcome back.</h2>
+          <p class="muted">Sign in and get straight back to the work.</p>
         </div>
         <form id="login-form" class="form-stack">
           <label>Email address
-            <input type="email" name="email" placeholder="you@example.com" autocomplete="email" required>
+            <input type="email" name="email" placeholder="you@example.com" autocomplete="username" inputmode="email" required>
           </label>
           <label>Password
             <input type="password" name="password" placeholder="Your password" autocomplete="current-password" required>
@@ -57,25 +77,28 @@
           <button class="button button-primary button-wide" type="submit">Sign in <span aria-hidden="true">↗</span></button>
         </form>
         <form id="signup-form" class="form-stack" hidden>
-          <label>Your name
+          <label>Your full name
             <input type="text" name="full_name" placeholder="e.g. Abdul Hawal" autocomplete="name" minlength="2" maxlength="100" required>
           </label>
+          <label>Matric number
+            <input type="text" name="matric_number" placeholder="Enter your university matric number" autocomplete="off" autocapitalize="characters" spellcheck="false" minlength="5" maxlength="30" pattern="[A-Za-z0-9][A-Za-z0-9/.-]{4,29}" title="Use 5–30 letters, numbers, /, . or -" required>
+          </label>
           <label>Email address
-            <input type="email" name="email" placeholder="you@example.com" autocomplete="email" required>
+            <input type="email" name="email" placeholder="you@example.com" autocomplete="email" inputmode="email" required>
           </label>
           <label>Password
             <input type="password" name="password" placeholder="At least 8 characters" autocomplete="new-password" minlength="8" required>
           </label>
-          <button class="button button-primary button-wide" type="submit">Create account <span aria-hidden="true">↗</span></button>
+          <button class="button button-primary button-wide" type="submit">Create your account <span aria-hidden="true">↗</span></button>
         </form>
         <p id="auth-message" class="form-message" role="status"></p>
         <div class="auth-switch">
           <span id="auth-switch-copy">New to PyNexus?</span>
           <button id="auth-switch" class="text-button" type="button">Create an account</button>
         </div>
-        <div class="auth-footnote"><span class="mini-shield">✓</span> Private team workspace · Secure sign-in</div>
+        <div class="auth-footnote"><span class="mini-shield">✓</span> Your account. Your team. No email confirmation step.</div>
       </div>
-      <div class="auth-bottom">Built for SEN GROUP 06 <span>·</span> PyNexus</div>
+      <div class="auth-bottom">PY NEXUS <span>·</span> SEN GROUP 06 <span>·</span> MADE TO MOVE WORK FORWARD</div>
     </main>
   </section>
 
@@ -92,8 +115,11 @@
         <label>Workspace name
           <input name="workspace_name" value="SEN GROUP 06" maxlength="80" required>
         </label>
-        <label>Your name
-          <input name="full_name" id="bootstrap-name" maxlength="100" required>
+        <label>Your full name
+          <input name="full_name" id="bootstrap-name" maxlength="100" autocomplete="name" required>
+        </label>
+        <label>Matric number
+          <input name="matric_number" id="bootstrap-matric" minlength="5" maxlength="30" pattern="[A-Za-z0-9][A-Za-z0-9/.-]{4,29}" autocomplete="off" autocapitalize="characters" required>
         </label>
         <label>One-time administrator setup code
           <input name="setup_code" placeholder="Enter the setup code provided by the project owner" autocomplete="off" required>
@@ -101,10 +127,13 @@
         <button class="button button-primary button-wide" type="submit">Create workspace <span aria-hidden="true">↗</span></button>
       </form>
       <form id="invite-accept-form" class="form-stack" hidden>
-        <label>Your name
+        <label>Your full name
           <input type="text" name="full_name" id="invite-full-name" maxlength="100" autocomplete="name" required>
         </label>
-        <button class="button button-primary button-wide" type="submit">Join workspace <span aria-hidden="true">↗</span></button>
+        <label>Matric number
+          <input type="text" name="matric_number" id="invite-matric-number" minlength="5" maxlength="30" pattern="[A-Za-z0-9][A-Za-z0-9/.-]{4,29}" autocomplete="off" autocapitalize="characters" required>
+        </label>
+        <button class="button button-primary button-wide" type="submit">Join SEN GROUP 06 <span aria-hidden="true">↗</span></button>
       </form>
       <p id="invite-accept-message" class="form-message" role="status"></p>
       <p id="bootstrap-message" class="form-message" role="status"></p>
