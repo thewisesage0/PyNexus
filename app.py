@@ -70,10 +70,9 @@ def decode_response(response: requests.Response):
     except ValueError:
         payload = {"message": response.text[:300]}
 
-    if not isinstance(payload, dict):
-        payload = {"message": "The upstream service returned an unexpected response."}
-
     if response.status_code >= 400:
+        if not isinstance(payload, dict):
+            payload = {"message": "The upstream service returned an unexpected response."}
         code = str(payload.get("code") or "").lower()
         message = payload.get("message") or payload.get("msg") or payload.get("error_description") or payload.get("error") or "The database request failed."
         if isinstance(message, dict):
